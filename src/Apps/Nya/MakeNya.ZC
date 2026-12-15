@@ -15,6 +15,7 @@ U0 NyaStartUp()
 {//Called once at the end of start-up.
 	LBtr(&sys_task->display_flags, DISPLAYf_SHOW); //Keep the top bar clear
 	WinZBufUpdate;
+	AutoComplete; //Off. Alt+a turns it on.
 	NyaDesktopInit;
 	NyaShellInit;
 	NyaReminderInit;
