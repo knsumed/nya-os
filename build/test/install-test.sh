@@ -23,11 +23,11 @@ QPID=$!
 sleep 45
 key y 20          # Install onto the hard drive? yes
 shot 10-install-start
-key i 90          # new Installation
+key y 60          # Install Nya OS now? yes (one disk, nothing else to answer)
 shot 11-install-copy
-for n in 1 2 3 4 5 6; do key l 10; done   # Limine boot loader (BIOS)
+sleep 100
 shot 12-install-done
-for n in 1 2 3; do key y 8; done          # Reboot now
+for n in 1 2 3; do key y 8; done          # Restart now
 sleep 50
 shot 13-installed-desktop
 mon "quit" || true

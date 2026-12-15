@@ -86,6 +86,16 @@ shot 09-wallpaper-wave
 type_text "wallpaper sword"
 sleep 3
 
+# Lock with no password yet: the lock screen asks for one, then unlocks with it
+type_text "lock"
+sleep 5
+shot 09b-lock-new-password
+type_text "nya"
+sleep 2
+shot 09c-locked
+type_text "nya"
+sleep 3
+
 # Web browser: local page, then the real internet
 type_text "web 10.0.2.2:8088"
 sleep 40

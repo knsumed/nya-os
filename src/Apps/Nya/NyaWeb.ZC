@@ -32,7 +32,7 @@ public Bool NyaNetUp()
 	if (!nya_net_loaded)
 	{
 		"Starting the network...\n";
-		Sys("Cd(\"::/Home/Net\");#include \"Load\";#include \"::/Apps/Nya/NyaWebNet\";"
+		Sys("#include \"::/Home/Net/Load\";#include \"::/Apps/Nya/NyaWebNet\";"
 			"LBtr(&net_log_task->display_flags, DISPLAYf_SHOW);");
 		nya_net_loaded = TRUE;
 		WinZBufUpdate;

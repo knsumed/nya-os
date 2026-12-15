@@ -5,17 +5,17 @@
 
 #help_index "Nya/Shell"
 
-#define NYA_CMDS_NUM	31
+#define NYA_CMDS_NUM	32
 
 U8 *nya_cmds[NYA_CMDS_NUM] = {
 	"help", "list", "ls", "cd", "open", "edit", "nano", "copy", "cp", "move", "mv",
 	"delete", "rm", "mkdir", "notes", "calc", "calendar", "cal", "tmp", "wallpaper",
-	"clear", "date", "lock", "password", "install", "reboot", "exit", "about", "sudo", "web", "back"};
+	"clear", "date", "lock", "password", "install", "reboot", "exit", "about", "sudo", "web", "back", "font"};
 
-U8 *nya_help_names[19] = {
+U8 *nya_help_names[20] = {
 	"help", "list", "cd", "open", "edit", "copy", "move", "delete", "mkdir",
-	"notes", "calc", "calendar", "tmp", "wallpaper", "clear", "date", "lock", "password", "web"};
-U8 *nya_help_text[19] = {
+	"notes", "calc", "calendar", "tmp", "wallpaper", "clear", "date", "lock", "password", "web", "font"};
+U8 *nya_help_text[20] = {
 	"help [command]       show help. Example: help tmp",
 	"list [folder]        show files (also: ls). Example: list Notes",
 	"cd <folder>          go into a folder. cd .. goes back. Example: cd Notes",
@@ -34,7 +34,8 @@ U8 *nya_help_text[19] = {
 	"date                 show date and time",
 	"lock                 lock the screen",
 	"password             set the password asked at start and by lock",
-	"web [address]        simple web browser. Example: web example.com or web cat videos"};
+	"web [address]        simple web browser. Example: web example.com or web cat videos",
+	"font [nya|classic]   change the letters: nya (easy to read) or classic (thin)"};
 
 U8 *NyaLower(U8 *st)
 {//Lower case copy, MAlloced.
@@ -103,7 +104,7 @@ U0 NyaHelp(U8 *cmd=NULL)
 			NyaTmpCmd;
 			return;
 		}
-		for (i = 0; i < 19; i++)
+		for (i = 0; i < 20; i++)
 			if (!StrICompare(cmd, nya_help_names[i]))
 			{
 				"$$BLUE$$%s$$FG$$\n", nya_help_text[i];
@@ -113,7 +114,7 @@ U0 NyaHelp(U8 *cmd=NULL)
 		return;
 	}
 	"\n$$BLUE$$$$UL,1$$Nya OS commands$$UL,0$$$$FG$$   (type help <command> for an example)\n\n";
-	for (i = 0; i < 19; i++)
+	for (i = 0; i < 20; i++)
 		"  %s\n", nya_help_text[i];
 	"\n$$BLUE$$Keys$$FG$$\n"
 	"  Alt+Left / Alt+Right   window to left / right half\n"
@@ -128,10 +129,14 @@ U0 NyaHelp(U8 *cmd=NULL)
 U8 nya_lock_typed[64];
 I64 nya_lock_wrong = 0;
 Bool nya_lock_ask_new = FALSE;
+U8 *nya_pass_ram = NULL; //Password kept in memory when the disk is read only (live mode)
 
 U8 *NyaPassGet()
 {//MAlloced password or NULL.
 	U8 *st;
+
+	if (nya_pass_ram && *nya_pass_ram)
+		return StrNew(nya_pass_ram);
 
 	if (FileFind("::/Home/Password.TXT") && (st = FileRead("::/Home/Password.TXT")))
 	{
@@ -140,6 +145,19 @@ U8 *NyaPassGet()
 		Free(st);
 	}
 	return NULL;
+}
+
+Bool NyaPassSave(U8 *pass)
+{//Save to disk when possible, else keep it in memory until restart.
+	Free(nya_pass_ram);
+	nya_pass_ram = NULL;
+	if (DriveIsWritable(':'))
+	{
+		FileWrite("::/Home/Password.TXT", pass, StrLen(pass));
+		return TRUE;
+	}
+	nya_pass_ram = SysStrNew(pass);
+	return FALSE;
 }
 
 U0 NyaLockDraw(CTask *task, CDC *dc)
@@ -166,11 +184,23 @@ U0 NyaLockDraw(CTask *task, CDC *dc)
 	{
 		dc->color = LTGRAY;
 		if (nya_lock_ask_new)
-			GrPrint(dc, w / 2 - 100, h / 2 + 7, "New password");
+			GrPrint(dc, w / 2 - 100, h / 2 + 7, "Choose a password");
 		else
 			GrPrint(dc, w / 2 - 100, h / 2 + 7, "Password");
 	}
+	if (nya_lock_ask_new)
+	{
+		NyaBtnDraw(dc, w / 2 + 116, h / 2, 72, 22, "Lock", YELLOW, BLUE);
+		dc->color = WHITE;
+		GrPrint(dc, (w - 46 * FONT_WIDTH) / 2, h / 2 + 34,
+				"No password yet. Type one, then press Enter.");
+		GrPrint(dc, (w - 44 * FONT_WIDTH) / 2, h / 2 + 46,
+				"You will need it to unlock. Esc: cancel.");
+		return;
+	}
 	NyaBtnDraw(dc, w / 2 + 116, h / 2, 72, 22, "Unlock", YELLOW, BLUE);
+	dc->color = LTGRAY;
+	GrPrint(dc, (w - 38 * FONT_WIDTH) / 2, h / 2 + 46, "Type your password and press Enter.");
 	if (nya_lock_wrong)
 	{
 		dc->color = YELLOW;
@@ -180,7 +210,11 @@ U0 NyaLockDraw(CTask *task, CDC *dc)
 
 Bool NyaLockCheck(U8 *pass)
 {
-	Bool res = !StrCompare(nya_lock_typed, pass);
+	Bool res;
+
+	if (nya_lock_ask_new)
+		return TRUE; //Handled by NyaLock: the typed text becomes the password
+	res = !StrCompare(nya_lock_typed, pass);
 
 	if (!res)
 		nya_lock_wrong++;
@@ -193,11 +227,6 @@ public U0 NyaLock()
 	I64  code, a1, a2, l;
 	U8	*pass = NyaPassGet;
 
-	if (!pass)
-	{
-		"No password set. Type: password\n";
-		return;
-	}
 	SettingsPush;
 	AutoComplete;
 	DocClear;
@@ -207,7 +236,7 @@ public U0 NyaLock()
 	LBts(&Fs->display_flags, DISPLAYf_WIN_ON_TOP);
 	*nya_lock_typed = 0;
 	nya_lock_wrong = 0;
-	nya_lock_ask_new = FALSE;
+	nya_lock_ask_new = !pass;
 	DocCursor;
 	Fs->draw_it = &NyaLockDraw;
 	WinToTop;
@@ -217,14 +246,27 @@ public U0 NyaLock()
 		code = MessageGet(&a1, &a2, 1 << MESSAGE_KEY_DOWN | 1 << MESSAGE_MS_L_DOWN);
 		if (code == MESSAGE_MS_L_DOWN)
 		{
-			if (NyaIn(a1, a2, Fs->pix_width / 2 + 116, Fs->pix_height / 2, 72, 22) &&
-				NyaLockCheck(pass))
-				break;
+			if (NyaIn(a1, a2, Fs->pix_width / 2 + 116, Fs->pix_height / 2, 72, 22))
+				a1 = '\n';
+			else
+				a1 = 0;
 		}
-		else
+		if (a1)
 		{
 			l = StrLen(nya_lock_typed);
-			if (a1 == '\n')
+			if (a1 == '\n' && nya_lock_ask_new)
+			{//First lock: the typed text becomes the password, then the screen stays locked.
+				if (l)
+				{
+					NyaPassSave(nya_lock_typed);
+					pass = StrNew(nya_lock_typed);
+					*nya_lock_typed = 0;
+					nya_lock_ask_new = FALSE;
+				}
+			}
+			else if (a1 == CH_ESC && nya_lock_ask_new)
+				break;
+			else if (a1 == '\n')
 			{
 				if (NyaLockCheck(pass))
 					break;
@@ -253,12 +295,6 @@ public U0 NyaPassword()
 {//Set the password for start-up and lock.
 	U8 *p1, *p2, *old = NyaPassGet;
 
-	if (!DriveIsWritable(':'))
-	{
-		"The disk is read only. Install Nya OS first (type: install).\n";
-		Free(old);
-		return;
-	}
 	if (old)
 	{
 		p1 = StrGet("Current password: ");
@@ -285,9 +321,10 @@ public U0 NyaPassword()
 		}
 		Free(p2);
 	}
-	FileWrite("::/Home/Password.TXT", p1, StrLen(p1));
 	DocClear; //Do not leave the password on screen
-	if (*p1)
+	if (!NyaPassSave(p1) && *p1)
+		"$$GREEN$$Password set until restart (live mode). Install Nya OS to keep it.$$FG$$\n";
+	else if (*p1)
 		"$$GREEN$$Password set. It is asked at start and by lock.$$FG$$\n";
 	else
 		"$$GREEN$$Password removed.$$FG$$\n";
@@ -491,6 +528,13 @@ public U0 NyaCmd(U8 *_line)
 	}
 	else if (!StrCompare(c, "tmp"))
 		NyaTmpCmd(argv[1], argv[2]);
+	else if (!StrCompare(c, "font"))
+	{
+		if (argc > 1)
+			NyaFont(argv[1]);
+		else
+			NyaFont;
+	}
 	else if (!StrCompare(c, "web"))
 	{//Everything after "web" is the address or the search
 		if (argc > 1)
@@ -756,10 +800,7 @@ U0 NyaBarAction(I64 i)
 		case NYA_BAR_LOGO:  User("NyaHelp;\n");	break;
 		case NYA_BAR_CLOCK: NyaLaunch("NyaCalendar");	break;
 		case NYA_BAR_LOCK:
-			if (FileFind("::/Home/Password.TXT"))
-				NyaLaunch("NyaLock");
-			else
-				User("\"No password yet. Set one first:\\n\";NyaPassword;\n");
+			NyaLaunch("NyaLock"); //Asks for a new password the first time
 			break;
 	}
 }

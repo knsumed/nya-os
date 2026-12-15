@@ -1,8 +1,9 @@
 //Loads all of Nya OS at boot, in the System task.
 //See ::/HomeSys.ZC
 
-#define NYA_VERSION "0.2"
+#define NYA_VERSION "0.3"
 
+#include "::/Apps/Nya/NyaFont"
 #include "::/Apps/Nya/NyaUI"
 #include "::/Apps/Nya/NyaWall"
 #include "::/Apps/Nya/NyaCalc"
@@ -17,6 +18,7 @@ U0 NyaStartUp()
 	LBtr(&sys_task->display_flags, DISPLAYf_SHOW); //Keep the top bar clear
 	WinZBufUpdate;
 	AutoComplete; //Off. Alt+a turns it on.
+	NyaFontLoad;
 	NyaDesktopInit;
 	NyaShellInit;
 	NyaReminderInit;

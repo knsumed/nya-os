@@ -20,11 +20,10 @@ U0 Tmp()
 			break;
 		case BOOT_SRC_DVD:
 			"\n$$BLUE$$Welcome to Nya OS!$$FG$$\n\n"
-			"You are running from the CD or USB stick (live mode).\n"
-			"Nothing is saved in live mode.\n"
-			"If you answer 'No' you can try Nya OS first,\n"
-			"and install later by typing: install\n\n"
-			"Install Nya OS onto the hard drive ";
+			"You started from a USB stick or CD. Nothing is saved yet.\n\n"
+			"  $$GREEN$$y$$FG$$ = install Nya OS on this computer\n"
+			"  $$GREEN$$n$$FG$$ = just try it (type $$GREEN$$install$$FG$$ later)\n\n"
+			"Install now ";
 
 			if (YorN)
 			{

@@ -567,13 +567,112 @@ Bool DoInstall(Bool prompt_reboot)
 	return res;
 }
 
-Bool OSInstall(Bool prompt_reboot=TRUE)
+U0 NyaInstallStep(I64 n, U8 *msg)
 {
+	"\n$$BLUE$$Step %d of 3:$$FG$$ %s\n", n, msg;
+}
+
+Bool NyaInstall(Bool prompt_reboot=TRUE)
+{//Simple installer: pick the disk, say yes, wait.
+	I64			 i, n = 0, ch, ports[AHCI_MAX_PORTS], ata_port, atapi_port = -1;
+	CAHCIPort	*port;
+	CTask		*task;
+
+	DocClear;
+	"$$WW,1$$\n$$TX+CX,\"Nya OS Installer\"$$\n\n";
+	for (i = 0; i < AHCI_MAX_PORTS; i++)
+		if (PCIBt(&blkdev.ahci_hba->ports_implemented, i))
+		{
+			port = &blkdev.ahci_hba->ports[i];
+			if (port->signature == AHCI_PxSIG_ATA)
+				ports[n++] = i;
+			else if (port->signature == AHCI_PxSIG_ATAPI && atapi_port < 0)
+				atapi_port = i;
+		}
+	if (!n)
+	{
+		"$$RED$$No hard disk found.$$FG$$\n\n"
+		"Nya OS installs on a SATA hard disk or SSD.\n"
+		" - In a virtual machine: add a SATA disk.\n"
+		" - On a PC: set the disk mode to AHCI in the BIOS settings.\n\n"
+		"You can keep using Nya OS from the USB stick or CD.\n";
+		return FALSE;
+	}
+	if (n == 1)
+	{
+		ata_port = ports[0];
+		"Nya OS will be installed on the hard disk.\n\n";
+	}
+	else
+	{
+		"There are %d hard disks. Which one?\n\n", n;
+		for (i = 0; i < n; i++)
+			"  $$GREEN$$%d$$FG$$) Disk %d  (SATA port %d)\n", i + 1, i + 1, ports[i];
+		"\nType a number: ";
+		do
+			ch = CharGet(, FALSE) - '1';
+		while (!(0 <= ch < n));
+		"%d\n\n", ch + 1;
+		ata_port = ports[ch];
+	}
+	"$$RED$$Everything on this disk will be erased.$$FG$$\n\n"
+	"Install Nya OS now ";
+	if (!YorN)
+	{
+		"\nNothing was changed. Type $$GREEN$$install$$FG$$ to try again.\n";
+		return FALSE;
+	}
+
+	task = User;
+	TaskWait(task);
+	task->border_src	= BDS_CONST;
+	task->border_attr	= LTGRAY << 4 + DriveTextAttrGet(':') & 15;
+	task->text_attr		= LTGRAY << 4 + BLUE;
+	task->win_inhibit	= WIG_TASK_DEFAULT - WIF_SELF_BORDER;
+	WinHorz(Fs->win_left, Fs->win_right, task);
+	WinVert(Fs->win_top,  (Fs->win_top + Fs->win_bottom) >> 2 - 1, task);
+	WinVert(task->win_bottom + 3, Fs->win_bottom);
+	WinToTop(Fs);
+
+	NyaInstallStep(1, "Preparing the disk...");
+	VMPartDisk(task, ata_port);
+	NyaInstallStep(2, "Copying Nya OS (this takes a few minutes)...");
+	VMInstallDrive(task, 'C', ata_port, atapi_port);
+	VMInstallDrive(task, 'D', ata_port, atapi_port);
+	NyaInstallStep(3, "Making the disk start Nya OS...");
+	if (!sys_is_uefi_booted && FileFind(LIMINE_HDD_FILE))
+		LimineMHDIns('C');
+	else if (!sys_is_uefi_booted)
+		BootMHDIns('C');
+	else
+		LimineCFGMake('C');
+	WinVert(task->win_top, Fs->win_bottom);
+	Kill(task);
+
+	DocClear;
+	"$$WW,1$$\n$$TX+CX,\"Nya OS Installer\"$$\n\n"
+	"$$GREEN$$Done! Nya OS is installed.$$FG$$\n\n"
+	"Remove the USB stick or CD, then restart.\n"
+	"Tip: once installed, type $$GREEN$$password$$FG$$ to protect your computer.\n\n";
+	if (prompt_reboot)
+	{
+		"Restart now ";
+		if (YorN)
+		{
+			DiscEject(':');
+			Reboot;
+		}
+	}
+	return TRUE;
+}
+
+Bool OSInstall(Bool prompt_reboot=TRUE)
+{//Advanced installer: partition by hand, upgrade, choose the boot loader.
 	DoInstructions;
 
 	return DoInstall(prompt_reboot);
 }
 
 #if __CMD_LINE__
-OSInstall(TRUE);
+NyaInstall(TRUE);
 #endif
