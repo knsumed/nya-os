@@ -3,7 +3,24 @@
 Nya OS needs a **64-bit** VM with its disk and CD on a **SATA (AHCI)**
 controller. IDE does not work. 1 GB of RAM is plenty.
 
-## QEMU (easiest)
+## GNOME Boxes
+
+Run this in a terminal, with the ISO you downloaded:
+
+```sh
+./make-boxes-vm.sh ~/Downloads/Nya-OS-<date>.iso
+```
+
+Then open **Boxes** and start **Nya OS**. The script works with Boxes from
+Flatpak or from your distribution. It makes a 4 GB disk and a VM with 1 GB of
+RAM, its disk and CD on SATA. After the install the VM starts from its disk.
+
+Why a script? Boxes puts new disks on **virtio**, which Nya OS cannot read.
+By hand: make the VM from the ISO in Boxes, then open its Preferences >
+**Edit configuration** and change every `bus='virtio'` (disk) and
+`bus='ide'` (CD) to `bus='sata'`.
+
+## QEMU
 
 Linux or macOS:
 

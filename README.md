@@ -32,6 +32,11 @@ Get the ISO from [Releases](https://github.com/knsumed/nya-os/releases/latest).
 
 Needs a 64-bit CPU and at least 512 MB of RAM. The whole ISO is a few MB.
 
+## Virtual machines
+
+GNOME Boxes: `vm/make-boxes-vm.sh Nya-OS-<date>.iso`, then start "Nya OS" in Boxes.
+QEMU, VirtualBox and VMware: see [vm/README.md](vm/README.md).
+
 ## What Nya OS cannot do
 
 Nya OS is a TempleOS-family system, so it has **no Wi-Fi, no Bluetooth, no
