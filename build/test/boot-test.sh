@@ -18,6 +18,7 @@ cat > "$OUT/www/index.html" <<'HEOF'
 <body><h1>Hello from the host</h1>
 <p>This page tests the Nya OS web browser: caf&eacute;, &amp; signs, a $5 price, and UTF-8: déjà vu.</p>
 <ul><li>First item</li><li>Second <b>bold</b> item</li></ul>
+<p><img src="https://upload.wikimedia.org/wikipedia/commons/a/a9/Example.jpg" alt="example picture"></p>
 <p><a href="/page2.html">Go to page two</a> | <a href="http://example.com/">example.com</a></p>
 <form action="/search"><input type="text" name="q"><input type="submit" value="Go"></form>
 </body></html>
