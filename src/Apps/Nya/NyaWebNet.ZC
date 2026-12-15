@@ -344,10 +344,10 @@ U0 NyaCookieAdd(U8 *host, U8 *v)
 	web_cookie[l + n] = 0;
 }
 
-U8 *NyaHttpGet(U8 *url, I64 *_len, I64 *_status, U8 **_loc, I64 *_kind)
+U8 *NyaHttpGet0(U8 *url, I64 *_len, I64 *_status, U8 **_loc, I64 *_kind)
 {//Download a page. kind: 0=html 1=text 2=other file. Body MAlloced or NULL.
 	U8			 host[128], path[1024], ck[600], *req, *buf, *nb, *body, *p, *line, *v, *res;
-	I64			 port, cap = 0x10000, len = 0, got, blen;
+	I64			 port, cap = 0x10000, len = 0, got, blen, hend = -1, clen = -1;
 	Bool		 chunked = FALSE;
 	CTCPSocket	*sock;
 
@@ -393,6 +393,17 @@ U8 *NyaHttpGet(U8 *url, I64 *_len, I64 *_status, U8 **_loc, I64 *_kind)
 		if (got <= 0)
 			break;
 		len += got;
+		buf[len] = 0;
+		if (hend < 0 && (p = StrFind("\r\n\r\n", buf)))
+		{//Headers are in: note Content-Length, to stop without waiting for the close.
+			hend = p + 4 - buf;
+			*p = 0;
+			if (p = StrIMatch("\nContent-Length:", buf))
+				clen = Str2I64(p + 16);
+			buf[hend - 4] = '\r';
+		}
+		if (hend >= 0 && clen >= 0 && len >= hend + clen)
+			break;
 	}
 	TCPSocketClose(sock);
 	buf[len] = 0;
@@ -472,6 +483,69 @@ U8 *NyaHttpGet(U8 *url, I64 *_len, I64 *_status, U8 **_loc, I64 *_kind)
 	}
 	Free(buf);
 	return res;
+}
+
+class CNyaGetJob
+{
+	U8		*url, *body, *loc;
+	I64		 len, status, kind;
+	CTask	*parent;
+	Bool	 done;
+};
+
+U0 NyaGetJobTask(CNyaGetJob *j)
+{//Runs in its own task, so a stuck connection can be stopped.
+	U8	*b, *l = NULL;
+	I64	 len, status, kind;
+
+	Silent;
+	b = NyaHttpGet0(j->url, &len, &status, &l, &kind);
+	if (b)
+	{
+		j->body = MAlloc(len + 1, j->parent);
+		MemCopy(j->body, b, len);
+		j->body[len] = 0;
+	}
+	if (l)
+		j->loc = StrNew(l, j->parent);
+	j->len = len;
+	j->status = status;
+	j->kind = kind;
+	j->done = TRUE;
+}
+
+U8 *NyaHttpGet(U8 *url, I64 *_len, I64 *_status, U8 **_loc, I64 *_kind, I64 secs=40)
+{//NyaHttpGet0 with a time limit.
+	CNyaGetJob	 j;
+	CTask		*t;
+	I64			 end;
+
+	MemSet(&j, 0, sizeof(CNyaGetJob));
+	j.url = url;
+	j.parent = Fs;
+	j.status = -4;
+	t = Spawn(&NyaGetJobTask, &j, "NyaWebGet",, Fs);
+	end = counts.jiffies + secs * JIFFY_FREQ;
+	while (!j.done && counts.jiffies < end && TaskValidate(t))
+		Sleep(50);
+	if (!j.done)
+	{
+		if (TaskValidate(t))
+			Kill(t);
+		Free(j.body);
+		Free(j.loc);
+		j.body = NULL;
+		j.loc = NULL;
+		j.len = 0;
+		j.kind = 0;
+		if (j.status >= 0)
+			j.status = -4;
+	}
+	*_len = j.len;
+	*_status = j.status;
+	*_loc = j.loc;
+	*_kind = j.kind;
+	return j.body;
 }
 
 //---------------- Characters ----------------
@@ -1525,7 +1599,7 @@ U0 NyaImgShow(I64 n)
 	Free(enc);
 	NyaWebBarStr(nya_web_bar_url, web_imgs[n], 250);
 	nya_web_loading = TRUE;
-	data = NyaHttpGet(url, &len, &status, &loc, &kind);
+	data = NyaHttpGet(url, &len, &status, &loc, &kind, 20);
 	nya_web_loading = FALSE;
 	Free(loc);
 	Free(url);
@@ -1728,6 +1802,8 @@ public U0 NyaWebGo(U8 *input, Bool push=TRUE)
 				"$$RED$$This address is not valid.$$FG$$\n";
 			else if (status == -2)
 				"$$RED$$Could not reach this site.$$FG$$ Check the address, or try again.\n";
+			else if (status == -4)
+				"$$RED$$The site took too long to answer.$$FG$$ Try again, or try another site.\n";
 			else
 				"$$RED$$The site sent nothing back.$$FG$$\n";
 			StrCopy(Fs->task_title, "Nya Web");
