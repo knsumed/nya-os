@@ -310,9 +310,34 @@ U8 *NyaHeaderVal(U8 *line, U8 *name)
 	return line;
 }
 
+U8 web_cookie[512], web_cookie_host[128]; //One small cookie jar, for the last site
+
+U0 NyaCookieAdd(U8 *host, U8 *v)
+{//Keep "name=value" from a Set-Cookie header.
+	I64 n = 0, l;
+
+	if (StrCompare(host, web_cookie_host))
+	{
+		StrCopy(web_cookie_host, host);
+		*web_cookie = 0;
+	}
+	while (v[n] && v[n] != ';')
+		n++;
+	l = StrLen(web_cookie);
+	if (!n || l + n + 3 >= sizeof(web_cookie))
+		return;
+	if (l)
+	{
+		StrCopy(web_cookie + l, "; ");
+		l += 2;
+	}
+	MemCopy(web_cookie + l, v, n);
+	web_cookie[l + n] = 0;
+}
+
 U8 *NyaHttpGet(U8 *url, I64 *_len, I64 *_status, U8 **_loc, I64 *_kind)
 {//Download a page. kind: 0=html 1=text 2=other file. Body MAlloced or NULL.
-	U8			 host[128], path[1024], *req, *buf, *nb, *body, *p, *line, *v, *res;
+	U8			 host[128], path[1024], ck[600], *req, *buf, *nb, *body, *p, *line, *v, *res;
 	I64			 port, cap = 0x10000, len = 0, got, blen;
 	Bool		 chunked = FALSE;
 	CTCPSocket	*sock;
@@ -334,9 +359,12 @@ U8 *NyaHttpGet(U8 *url, I64 *_len, I64 *_status, U8 **_loc, I64 *_kind)
 	}
 	if (port != 80)
 		StrPrint(host + StrLen(host), ":%d", port);
+	*ck = 0;
+	if (*web_cookie && !StrCompare(host, web_cookie_host))
+		StrPrint(ck, "Cookie: %s\r\n", web_cookie);
 	req = MStrPrint("GET %s HTTP/1.1\r\nHost: %s\r\n"
-				"User-Agent: Mozilla/3.0 (compatible; NyaWeb/0.2; Nya OS)\r\n"
-				"Accept: text/html, text/plain, */*\r\nConnection: close\r\n\r\n", path, host);
+				"User-Agent: Mozilla/3.0 (compatible; NyaWeb/0.3; Nya OS)\r\n"
+				"Accept: text/html, text/plain, */*\r\n%sConnection: close\r\n\r\n", path, host, ck);
 	TCPSocketSendString(sock, req);
 	Free(req);
 	buf = MAlloc(cap);
@@ -403,6 +431,8 @@ U8 *NyaHttpGet(U8 *url, I64 *_len, I64 *_status, U8 **_loc, I64 *_kind)
 		}
 		if (v = NyaHeaderVal(line, "Location"))
 			*_loc = StrNew(v);
+		else if (v = NyaHeaderVal(line, "Set-Cookie"))
+			NyaCookieAdd(host, v);
 		else if (v = NyaHeaderVal(line, "Transfer-Encoding"))
 		{
 			if (StrIMatch("chunked", v))
@@ -1207,6 +1237,46 @@ U0 NyaWebShow(U8 *url, U8 *data, I64 len, I64 kind)
 	Free(r.label.buf);
 }
 
+U8 *NyaFrogContinue(U8 *url, U8 *data)
+{//FrogFind's "You're about to visit ... Continue >" page: the Continue link, MAlloced, or NULL.
+	U8 *p, *q, *e, *href, *res;
+	I64 n;
+
+	if (!data || !StrIMatch("frogfind.com", url) || !(p = StrIMatch("about to visit", data)))
+		return NULL;
+	if (!(p = StrIMatch("Continue", p)))
+		return NULL;
+	q = p;
+	while (q > data && p - q < 2000 && StrNICompare(q, "href=", 5))
+		q--;
+	if (StrNICompare(q, "href=", 5))
+		return NULL;
+	q += 5;
+	if (*q == '"' || *q == '\'')
+	{
+		e = q + 1;
+		while (*e && *e != *q)
+			e++;
+		q++;
+	}
+	else
+	{
+		e = q;
+		while (*e && *e != ' ' && *e != '>')
+			e++;
+	}
+	n = e - q;
+	if (n <= 0 || n > 2000)
+		return NULL;
+	href = MAlloc(n + 1);
+	MemCopy(href, q, n);
+	href[n] = 0;
+	NyaAmpDecode(href);
+	res = NyaUrlAbs(url, href);
+	Free(href);
+	return res;
+}
+
 public U0 NyaWebGo(U8 *input, Bool push=TRUE)
 {//Open an address or search words in this window.
 	U8	*url = NyaWebResolve(input), *data, *loc, *nu;
@@ -1258,6 +1328,13 @@ public U0 NyaWebGo(U8 *input, Bool push=TRUE)
 			}
 		}
 		Free(loc);
+		if (nu = NyaFrogContinue(url, data))
+		{//Skip FrogFind's "about to visit" page: open the site directly
+			Free(data);
+			Free(url);
+			url = nu;
+			goto wg_again;
+		}
 		if (status == 426 && StrIMatch("frogfind.com", url) == NULL)
 		{//The site wants https only: get it through FrogFind
 			nu = NyaWebViaFrog(url);
