@@ -9,7 +9,8 @@ DISK="$HOME/VirtualBox VMs/$VM/nya-os.vdi"
 
 VBoxManage createvm --name "$VM" --ostype Other_64 --register
 VBoxManage modifyvm "$VM" --memory 1024 --cpus 2 --ioapic on \
-	--graphicscontroller vboxvga --vram 16 --boot1 dvd --boot2 disk --boot3 none --boot4 none
+	--graphicscontroller vboxvga --vram 16 --boot1 dvd --boot2 disk --boot3 none --boot4 none \
+	--nic1 nat --nictype1 Am79C973
 VBoxManage createmedium disk --filename "$DISK" --size 4096
 # Nya OS needs SATA (AHCI), not IDE: the disk and the CD both go on it.
 VBoxManage storagectl "$VM" --name SATA --add sata --controller IntelAhci --portcount 2 --hostiocache on

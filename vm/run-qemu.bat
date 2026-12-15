@@ -12,4 +12,4 @@ if not exist "%DISK%" %QIMG% create -f qcow2 "%DISK%" 4G
 set CD=
 if not "%~1"=="" set CD=-cdrom "%~1" -boot once=d
 rem whpx is Windows' own accelerator, tcg works everywhere
-%QEMU% -machine q35 -accel whpx,kernel-irqchip=off -accel tcg -smp 2 -m 1G -rtc base=localtime -drive file="%DISK%",format=qcow2 %CD%
+%QEMU% -machine q35 -accel whpx,kernel-irqchip=off -accel tcg -smp 2 -m 1G -rtc base=localtime -drive file="%DISK%",format=qcow2 -nic user,model=pcnet %CD%

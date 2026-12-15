@@ -387,9 +387,9 @@ U0 GrCalcScreenUpdates()
 
 U0 GrUpdateScreen32()
 {
-	U64 x, y, j, i;
-	U32 *dst;
-	U8 *src;
+	U64 y;
+	U32 *dst, *pal = gr_palette;
+	U8 *src, *s, *end;
 
 	if (gr.screen_zoom == 1)
 		src = gr.dc2->body;
@@ -398,13 +398,13 @@ U0 GrUpdateScreen32()
 		GrZoomInScreen;
 		src = gr.zoomed_dc->body;
 	}
-	for (y = j = i = 0; y < GR_HEIGHT; j = ++y * sys_framebuffer_pidth, i = y * GR_WIDTH)
-	{
-		for (x = 0; x < GR_WIDTH; x++)
-		{
-			dst = text.raw_screen + x + j;
-			*dst = gr_palette[src[x + i] & 0xFF];
-		}
+	for (y = 0; y < GR_HEIGHT; y++)
+	{//Nya OS: walk with pointers, faster than indexing every pixel.
+		dst = text.raw_screen(U32 *) + y * sys_framebuffer_pidth;
+		s = src + y * GR_WIDTH;
+		end = s + GR_WIDTH;
+		while (s < end)
+			*dst++ = pal[*s++];
 	}
 
 	GrCalcScreenUpdates;

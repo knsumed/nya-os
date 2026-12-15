@@ -1,4 +1,4 @@
-TourPut(	"We will now run a test-suite that automatically executes most ZealOS "
+TourPut(	"We will now run a test-suite that automatically executes most Nya OS "
 			"demos.  It takes a few minutes, so kick-back.\n\n"
 			"Press $$GREEN$$<ENTER>$$FG$$.\n");
 

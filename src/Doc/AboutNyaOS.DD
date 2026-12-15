@@ -1,8 +1,11 @@
-$WW,1$$FG,5$$TX+CX,"ZealOS"$$FG$
+$WW,1$$FG,5$$TX+CX,"Nya OS"$$FG$
 
-Terry A. Davis wrote all of TempleOS.	ZealOS is a fork of TempleOS.
+Nya OS is a simple desktop for work: notes, calculator, calendar, a small web browser, wallpapers with colour themes and an easy terminal.
+
+Terry A. Davis wrote all of TempleOS.	Nya OS is built on ZealOS, a fork of TempleOS.
 
 $FG,5$Websites:$FG$
+$TX,"github.com/knsumed/nya-os",HTML="https://github.com/knsumed/nya-os"$
 $TX,"www.templeos.org",HTML="https://www.templeos.org"$
 $TX,"www.zealos.net",HTML="https://www.zealos.net"$
 $TX,"www.github.com/Zeal-Operating-System/ZealOS",HTML="https://www.github.com/Zeal-Operating-System/ZealOS"$

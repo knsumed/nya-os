@@ -1,6 +1,6 @@
 #help_index "DolDoc/Link"
 
-/* See $LK,"ZealOS Link Types",A="MN:ST_LINK_TYPES"$.
+/* See $LK,"Nya OS Link Types",A="MN:ST_LINK_TYPES"$.
 "filename"
 "FI:filename"
 "FA:haystack_filename,needle_anchor_str"

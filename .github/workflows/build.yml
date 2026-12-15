@@ -45,7 +45,7 @@ jobs:
           test -n "$(ls build/Nya-OS-*.iso)"
 
       - name: Boot test with screenshots
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: build/test/boot-test.sh build/Nya-OS-[0-9]*.iso shots
 
       - name: Install test in a VM

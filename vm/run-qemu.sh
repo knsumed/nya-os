@@ -22,4 +22,5 @@ fi
 
 # q35 = SATA (AHCI) disk and CD, which Nya OS needs.
 exec qemu-system-x86_64 -machine q35 $ACCEL -cpu max -smp 2 -m 1G \
-	-rtc base=localtime -drive file="$DISK",format=qcow2 $CD
+	-rtc base=localtime -drive file="$DISK",format=qcow2 $CD \
+	-nic user,model=pcnet

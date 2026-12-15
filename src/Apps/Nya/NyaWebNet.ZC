@@ -1,0 +1,1351 @@
+//Nya Web, part 2: HTTP and a small HTML reader.
+//Loaded in the System task after the network stack (see NyaWeb.ZC).
+//Shows text, titles, lists and links. No pictures, no JavaScript.
+//Secure sites (https) are opened through FrogFind, which makes them
+//simple pages over plain http (http://frogfind.com).
+
+#help_index "Nya/Web"
+
+#define WEB_LINKS_MAX	600
+#define WEB_HIST_MAX	20
+#define WEB_MAX_BYTES	(2 * 1024 * 1024)
+#define WEB_HOME		"nya:home"
+#define WEB_FROG		"http://frogfind.com"
+#define WEB_LABEL_MAX	90
+
+U8	*web_links[WEB_LINKS_MAX];
+I64	 web_links_num = 0;
+U8	*web_hist[WEB_HIST_MAX];
+I64	 web_hist_num = 0;
+U8	*web_cur = NULL;
+
+I64 NyaNetAddr()
+{
+	return ipv4_globals.local_ip != 0;
+}
+
+//---------------- Text buffer ----------------
+
+class CWebOut
+{
+	U8	*buf;
+	I64	 len, cap;
+};
+
+U0 WOInit(CWebOut *o)
+{
+	o->cap = 4096;
+	o->buf = MAlloc(o->cap);
+	o->len = 0;
+	o->buf[0] = 0;
+}
+
+U0 WOAdd(CWebOut *o, U8 *st, I64 n=-1)
+{
+	U8 *nb;
+
+	if (n < 0)
+		n = StrLen(st);
+	if (o->len + n + 1 > o->cap)
+	{
+		o->cap = MaxI64(o->cap * 2, o->len + n + 1024);
+		nb = MAlloc(o->cap);
+		MemCopy(nb, o->buf, o->len);
+		Free(o->buf);
+		o->buf = nb;
+	}
+	MemCopy(o->buf + o->len, st, n);
+	o->len += n;
+	o->buf[o->len] = 0;
+}
+
+U0 WOChr(CWebOut *o, U8 ch)
+{
+	U8 b[2];
+
+	b[0] = ch;
+	b[1] = 0;
+	WOAdd(o, b, 1);
+}
+
+//---------------- Addresses ----------------
+
+Bool NyaIsUrlChr(U8 ch)
+{
+	return 'a' <= ch <= 'z' || 'A' <= ch <= 'Z' || '0' <= ch <= '9' ||
+		   ch == '-' || ch == '_' || ch == '.' || ch == '~';
+}
+
+U8 *NyaUrlEnc(U8 *st)
+{//Percent-encode, MAlloced.
+	CWebOut	o;
+	U8		hex[4];
+
+	WOInit(&o);
+	while (*st)
+	{
+		if (NyaIsUrlChr(*st))
+			WOChr(&o, *st);
+		else if (*st == ' ')
+			WOChr(&o, '+');
+		else
+		{
+			StrPrint(hex, "%%%02X", *st);
+			WOAdd(&o, hex);
+		}
+		st++;
+	}
+	return o.buf;
+}
+
+Bool NyaUrlSplit(U8 *url, U8 *host, I64 *_port, U8 *path)
+{//"http://host:port/path" -> parts. host 128, path 1024.
+	U8 *p = url;
+	I64 i = 0;
+
+	if (StrNICompare(p, "http://", 7))
+		return FALSE;
+	p += 7;
+	while (*p && *p != '/' && *p != ':' && *p != '?' && *p != '#' && i < 127)
+		host[i++] = *p++;
+	host[i] = 0;
+	*_port = 80;
+	if (*p == ':')
+	{
+		p++;
+		*_port = Str2I64(p);
+		while ('0' <= *p <= '9')
+			p++;
+	}
+	if (*p == '/')
+		StrNCopy(path, p, 1000);
+	else
+	{
+		path[0] = '/';
+		StrNCopy(path + 1, p, 999);
+	}
+	i = 0;
+	while (path[i])
+	{//Drop #fragment
+		if (path[i] == '#')
+			path[i] = 0;
+		else
+			i++;
+	}
+	return host[0] != 0;
+}
+
+U8 *NyaUrlAbs(U8 *base, U8 *href)
+{//Make a link absolute. MAlloced, or NULL for links we cannot follow.
+	U8 *p, *end, *slash, *res, *s;
+	I64 n;
+
+	while (*href == ' ' || *href == '\n' || *href == '\r' || *href == '\t')
+		href++;
+	if (!*href || *href == '#' || !StrNICompare(href, "javascript:", 11) ||
+		!StrNICompare(href, "mailto:", 7) || !StrNICompare(href, "tel:", 4) ||
+		!StrNICompare(href, "data:", 5))
+		return NULL;
+	if (!StrNICompare(href, "http://", 7) || !StrNICompare(href, "https://", 8))
+		return StrNew(href);
+	if (href[0] == '/' && href[1] == '/')
+		return MStrPrint("http:%s", href);
+	if (!base || StrNICompare(base, "http://", 7))
+		return NULL;
+	p = base + 7;
+	while (*p && *p != '/' && *p != '?' && *p != '#')
+		p++; //End of host
+	if (*href == '/')
+	{
+		n = p - base;
+		res = MAlloc(n + StrLen(href) + 1);
+		MemCopy(res, base, n);
+		StrCopy(res + n, href);
+		return res;
+	}
+	end = p;
+	while (*end && *end != '?' && *end != '#')
+		end++;
+	if (*href == '?')
+		n = end - base;
+	else
+	{
+		slash = NULL;
+		for (s = p; s < end; s++)
+			if (*s == '/')
+				slash = s;
+		if (slash)
+			n = slash + 1 - base;
+		else
+			n = p - base;
+	}
+	res = MAlloc(n + StrLen(href) + 2);
+	MemCopy(res, base, n);
+	if (*href != '?' && (n == p - base))
+		res[n++] = '/';
+	StrCopy(res + n, href);
+	return res;
+}
+
+U8 *NyaWebResolve(U8 *in)
+{//What the user typed -> address to load. MAlloced.
+	U8 *res, *enc, *st = StrNew(in), *p = st;
+	I64 i;
+
+	while (*p == ' ')
+		p++;
+	i = StrLen(p);
+	while (i > 0 && (p[i - 1] == ' ' || p[i - 1] == '\n'))
+		p[--i] = 0;
+	if (!*p)
+		res = StrNew(WEB_HOME);
+	else if (!StrNICompare(p, "nya:", 4) || !StrNICompare(p, "http://", 7) || !StrNICompare(p, "https://", 8))
+		res = StrNew(p);
+	else if (StrFirstOcc(p, " ") || !StrFirstOcc(p, "."))
+	{//Words: search
+		enc = NyaUrlEnc(p);
+		res = MStrPrint(WEB_FROG "/?q=%s", enc);
+		Free(enc);
+	}
+	else
+		res = MStrPrint("http://%s", p);
+	Free(st);
+	return res;
+}
+
+U8 *NyaWebViaFrog(U8 *url)
+{//https page -> FrogFind reader page over http. MAlloced.
+	U8 *enc = NyaUrlEnc(url), *res = MStrPrint(WEB_FROG "/read.php?a=%s", enc);
+
+	Free(enc);
+	return res;
+}
+
+//---------------- HTTP ----------------
+
+Bool NyaIsIP(U8 *host)
+{
+	while (*host)
+	{
+		if (!('0' <= *host <= '9') && *host != '.')
+			return FALSE;
+		host++;
+	}
+	return TRUE;
+}
+
+CTCPSocket *NyaConnect(U8 *host, I64 port)
+{
+	CIPV4Address		 addr;
+	CSocketAddressIPV4	 sa;
+	CTCPSocket			*s;
+
+	if (NyaIsIP(host))
+	{
+		if (PresentationToNetwork(AF_INET, host, &addr) < 0)
+			return NULL;
+		sa.family = AF_INET;
+		sa.port = EndianU16(port);
+		sa.address.address = addr.address;
+		s = TCPSocket(AF_INET);
+		if (!s)
+			return NULL;
+		s->timeout = TCP_TIMEOUT * 3;
+		if (TCPSocketConnect(s, &sa) < 0)
+		{
+			TCPSocketClose(s);
+			return NULL;
+		}
+		return s;
+	}
+	s = TCPConnectionCreate(host, port);
+	if (s(I64) <= 0)
+		return NULL;
+	return s;
+}
+
+U8 *NyaDechunk(U8 *body, I64 len, I64 *_len)
+{//Undo "Transfer-Encoding: chunked". MAlloced.
+	CWebOut	 o;
+	U8		*p = body, *end = body + len, *e;
+	I64		 n;
+
+	WOInit(&o);
+	while (p < end)
+	{
+		n = Str2I64(p, 16, &e);
+		if (n <= 0 || e == p)
+			break;
+		p = e;
+		while (p < end && *p != '\n')
+			p++;
+		p++;
+		if (p + n > end)
+			n = end - p;
+		if (n <= 0)
+			break;
+		WOAdd(&o, p, n);
+		p += n;
+		while (p < end && (*p == '\r' || *p == '\n'))
+			p++;
+	}
+	*_len = o.len;
+	return o.buf;
+}
+
+U8 *NyaHeaderVal(U8 *line, U8 *name)
+{//"Name: value" -> value, or NULL.
+	I64 n = StrLen(name);
+
+	if (StrNICompare(line, name, n) || line[n] != ':')
+		return NULL;
+	line += n + 1;
+	while (*line == ' ')
+		line++;
+	return line;
+}
+
+U8 *NyaHttpGet(U8 *url, I64 *_len, I64 *_status, U8 **_loc, I64 *_kind)
+{//Download a page. kind: 0=html 1=text 2=other file. Body MAlloced or NULL.
+	U8			 host[128], path[1024], *req, *buf, *nb, *body, *p, *line, *v, *res;
+	I64			 port, cap = 0x10000, len = 0, got, blen;
+	Bool		 chunked = FALSE;
+	CTCPSocket	*sock;
+
+	*_status = 0;
+	*_loc = NULL;
+	*_kind = 0;
+	*_len = 0;
+	if (!NyaUrlSplit(url, host, &port, path))
+	{
+		*_status = -1;
+		return NULL;
+	}
+	sock = NyaConnect(host, port);
+	if (!sock)
+	{
+		*_status = -2;
+		return NULL;
+	}
+	if (port != 80)
+		StrPrint(host + StrLen(host), ":%d", port);
+	req = MStrPrint("GET %s HTTP/1.0\r\nHost: %s\r\n"
+				"User-Agent: Mozilla/3.0 (compatible; NyaWeb/0.2; Nya OS)\r\n"
+				"Accept: text/html, text/plain, */*\r\nConnection: close\r\n\r\n", path, host);
+	TCPSocketSendString(sock, req);
+	Free(req);
+	buf = MAlloc(cap);
+	while (TRUE)
+	{
+		if (len + 4096 > cap)
+		{
+			if (cap >= WEB_MAX_BYTES)
+				break;
+			nb = MAlloc(cap * 2);
+			MemCopy(nb, buf, len);
+			Free(buf);
+			buf = nb;
+			cap *= 2;
+		}
+		got = TCPSocketReceive(sock, buf + len, cap - len - 1);
+		if (got <= 0)
+			break;
+		len += got;
+	}
+	TCPSocketClose(sock);
+	buf[len] = 0;
+	if (!len)
+	{
+		Free(buf);
+		*_status = -3;
+		return NULL;
+	}
+	if (StrNICompare(buf, "HTTP/", 5))
+	{//Very old server: no headers
+		*_status = 200;
+		*_len = len;
+		return buf;
+	}
+	p = buf;
+	while (*p && *p != ' ')
+		p++;
+	while (*p == ' ')
+		p++;
+	*_status = Str2I64(p);
+	//Headers
+	body = NULL;
+	line = p;
+	while (*line && *line != '\n')
+		line++;
+	if (*line)
+		line++;
+	while (*line)
+	{
+		p = line;
+		while (*p && *p != '\n')
+			p++;
+		if (p > line && p[-1] == '\r')
+			p[-1] = 0;
+		if (*p)
+		{
+			*p = 0;
+			p++;
+		}
+		if (!*line)
+		{
+			body = p;
+			break;
+		}
+		if (v = NyaHeaderVal(line, "Location"))
+			*_loc = StrNew(v);
+		else if (v = NyaHeaderVal(line, "Transfer-Encoding"))
+		{
+			if (StrIMatch("chunked", v))
+				chunked = TRUE;
+		}
+		else if (v = NyaHeaderVal(line, "Content-Type"))
+		{
+			if (StrIMatch("html", v))
+				*_kind = 0;
+			else if (StrIMatch("text/", v) || StrIMatch("json", v) || StrIMatch("xml", v))
+				*_kind = 1;
+			else
+				*_kind = 2;
+		}
+		line = p;
+	}
+	if (!body)
+		body = buf + len;
+	blen = buf + len - body;
+	if (chunked)
+		res = NyaDechunk(body, blen, _len);
+	else
+	{
+		res = MAlloc(blen + 1);
+		MemCopy(res, body, blen);
+		res[blen] = 0;
+		*_len = blen;
+	}
+	Free(buf);
+	return res;
+}
+
+//---------------- Characters ----------------
+
+U0 NyaFold(I64 cp, U8 *dst)
+{//Unicode char -> plain ASCII text (dst: 8 bytes).
+	dst[0] = 0;
+	if (cp == 9 || cp == 10 || cp == 13 || 32 <= cp < 127)
+	{
+		dst[0] = cp;
+		dst[1] = 0;
+		return;
+	}
+	if (cp < 32 || cp == 127 || 0x80 <= cp < 0xA0 || cp >= 0x1F000 || cp == 0xFEFF || cp == 0x200B)
+		return;
+	if (cp == 0xA0)
+	{
+		StrCopy(dst, " ");
+		return;
+	}
+	if (cp == 0xC6)
+	{
+		StrCopy(dst, "AE");
+		return;
+	}
+	if (cp == 0xE6)
+	{
+		StrCopy(dst, "ae");
+		return;
+	}
+	if (cp == 0xDF)
+	{
+		StrCopy(dst, "ss");
+		return;
+	}
+	if (cp == 0x152)
+	{
+		StrCopy(dst, "OE");
+		return;
+	}
+	if (cp == 0x153)
+	{
+		StrCopy(dst, "oe");
+		return;
+	}
+	if (cp == 0xD7)
+	{
+		StrCopy(dst, "x");
+		return;
+	}
+	if (cp == 0xA9)
+	{
+		StrCopy(dst, "(c)");
+		return;
+	}
+	if (cp == 0xAB)
+	{
+		StrCopy(dst, "<<");
+		return;
+	}
+	if (cp == 0xBB)
+	{
+		StrCopy(dst, ">>");
+		return;
+	}
+	if (cp == 0xB0)
+	{
+		StrCopy(dst, " deg");
+		return;
+	}
+	if (cp == 0x20AC)
+	{
+		StrCopy(dst, "EUR");
+		return;
+	}
+	if (cp == 0xA3)
+	{
+		StrCopy(dst, "GBP");
+		return;
+	}
+	if (cp == 0x2018 || cp == 0x2019 || cp == 0x2032)
+	{
+		StrCopy(dst, "'");
+		return;
+	}
+	if (cp == 0x201C || cp == 0x201D || cp == 0x2033)
+	{
+		StrCopy(dst, "\"");
+		return;
+	}
+	if (cp == 0x2010 || cp == 0x2011 || cp == 0x2012 || cp == 0x2013 || cp == 0x2014 || cp == 0x2212)
+	{
+		StrCopy(dst, "-");
+		return;
+	}
+	if (cp == 0x2026)
+	{
+		StrCopy(dst, "...");
+		return;
+	}
+	if (cp == 0x2022 || cp == 0xB7)
+	{
+		StrCopy(dst, "*");
+		return;
+	}
+	if (cp == 0x2192)
+	{
+		StrCopy(dst, "->");
+		return;
+	}
+	if (cp == 0x2190)
+	{
+		StrCopy(dst, "<-");
+		return;
+	}
+	if (0xC0 <= cp <= 0xC5)	{StrCopy(dst, "A"); return;}
+	if (cp == 0xC7)			{StrCopy(dst, "C"); return;}
+	if (0xC8 <= cp <= 0xCB)	{StrCopy(dst, "E"); return;}
+	if (0xCC <= cp <= 0xCF)	{StrCopy(dst, "I"); return;}
+	if (cp == 0xD1)			{StrCopy(dst, "N"); return;}
+	if (0xD2 <= cp <= 0xD6 || cp == 0xD8)	{StrCopy(dst, "O"); return;}
+	if (0xD9 <= cp <= 0xDC)	{StrCopy(dst, "U"); return;}
+	if (cp == 0xDD)			{StrCopy(dst, "Y"); return;}
+	if (0xE0 <= cp <= 0xE5)	{StrCopy(dst, "a"); return;}
+	if (cp == 0xE7)			{StrCopy(dst, "c"); return;}
+	if (0xE8 <= cp <= 0xEB)	{StrCopy(dst, "e"); return;}
+	if (0xEC <= cp <= 0xEF)	{StrCopy(dst, "i"); return;}
+	if (cp == 0xF1)			{StrCopy(dst, "n"); return;}
+	if (0xF2 <= cp <= 0xF6 || cp == 0xF8)	{StrCopy(dst, "o"); return;}
+	if (0xF9 <= cp <= 0xFC)	{StrCopy(dst, "u"); return;}
+	if (cp == 0xFD || cp == 0xFF)	{StrCopy(dst, "y"); return;}
+	if (0x2000 <= cp <= 0x200A)	{StrCopy(dst, " "); return;}
+	StrCopy(dst, "?");
+}
+
+I64 NyaUtf8(U8 **_p, U8 *end)
+{//Read one char (UTF-8, or Latin-1 if not valid UTF-8).
+	U8 *p = *_p;
+	I64 c = *p, n = 0, cp, i;
+
+	if (c < 0x80)
+	{
+		*_p = p + 1;
+		return c;
+	}
+	if (c & 0xE0 == 0xC0)
+	{
+		n = 1;
+		cp = c & 0x1F;
+	}
+	else if (c & 0xF0 == 0xE0)
+	{
+		n = 2;
+		cp = c & 0x0F;
+	}
+	else if (c & 0xF8 == 0xF0)
+	{
+		n = 3;
+		cp = c & 0x07;
+	}
+	if (!n || p + n >= end)
+	{
+		*_p = p + 1;
+		return c; //Latin-1
+	}
+	for (i = 1; i <= n; i++)
+	{
+		if (p[i] & 0xC0 != 0x80)
+		{
+			*_p = p + 1;
+			return c;
+		}
+		cp = cp << 6 | p[i] & 0x3F;
+	}
+	*_p = p + n + 1;
+	return cp;
+}
+
+I64 NyaEntity(U8 **_p, U8 *end)
+{//After '&': read an HTML entity. -1 if it is not one.
+	U8	 name[16], *p = *_p, *e;
+	I64	 i = 0, cp = -1;
+
+	if (*p == '#')
+	{
+		p++;
+		if (*p == 'x' || *p == 'X')
+			cp = Str2I64(p + 1, 16, &e);
+		else
+			cp = Str2I64(p, 10, &e);
+		if (e < end && *e == ';')
+			e++;
+		*_p = e;
+		return cp;
+	}
+	while (p < end && i < 12 && ('a' <= *p <= 'z' || 'A' <= *p <= 'Z' || '0' <= *p <= '9'))
+		name[i++] = *p++;
+	name[i] = 0;
+	if (!i || p >= end || *p != ';')
+		return -1;
+	p++;
+	if (!StrCompare(name, "amp"))			cp = '&';
+	else if (!StrCompare(name, "lt"))		cp = '<';
+	else if (!StrCompare(name, "gt"))		cp = '>';
+	else if (!StrCompare(name, "quot"))		cp = '"';
+	else if (!StrCompare(name, "apos"))		cp = '\'';
+	else if (!StrCompare(name, "nbsp"))		cp = 0xA0;
+	else if (!StrCompare(name, "copy"))		cp = 0xA9;
+	else if (!StrCompare(name, "laquo"))	cp = 0xAB;
+	else if (!StrCompare(name, "raquo"))	cp = 0xBB;
+	else if (!StrCompare(name, "hellip"))	cp = 0x2026;
+	else if (!StrCompare(name, "mdash") || !StrCompare(name, "ndash") || !StrCompare(name, "minus"))
+		cp = '-';
+	else if (!StrCompare(name, "lsquo") || !StrCompare(name, "rsquo"))
+		cp = '\'';
+	else if (!StrCompare(name, "ldquo") || !StrCompare(name, "rdquo"))
+		cp = '"';
+	else if (!StrCompare(name, "middot") || !StrCompare(name, "bull"))
+		cp = '*';
+	else if (!StrCompare(name, "euro"))		cp = 0x20AC;
+	else if (!StrCompare(name, "szlig"))	cp = 0xDF;
+	else if (StrIMatch("acute", name) || StrIMatch("grave", name) || StrIMatch("circ", name) ||
+			 StrIMatch("uml", name) || StrIMatch("cedil", name) || StrIMatch("tilde", name) ||
+			 StrIMatch("ring", name) || StrIMatch("slash", name))
+		cp = name[0]; //e.g. eacute -> e
+	else if (!StrCompare(name, "aelig"))	cp = 0xE6;
+	else if (!StrCompare(name, "oelig"))	cp = 0x153;
+	else
+		cp = ' ';
+	*_p = p;
+	return cp;
+}
+
+//---------------- HTML ----------------
+
+class CWebRender
+{
+	CWebOut	 o, label;
+	U8		*base;
+	Bool	 pre, space, bol, in_a, in_title, any;
+	I64		 nl, link;
+	U8		 title[80];
+	I64		 title_len;
+	U8		 form_action[512], form_extra[512];
+};
+
+U0 WRFlush(CWebRender *r)
+{//Pending line breaks and space before visible text.
+	I64 i;
+
+	if (r->nl && r->any)
+	{
+		for (i = 0; i < r->nl; i++)
+			WOChr(&r->o, '\n');
+		r->bol = TRUE;
+	}
+	r->nl = 0;
+	if (r->space && !r->bol)
+		WOChr(&r->o, ' ');
+	r->space = FALSE;
+}
+
+U0 WRBreak(CWebRender *r, I64 n)
+{
+	r->nl = MaxI64(r->nl, n);
+	r->space = FALSE;
+}
+
+U0 WRRaw(CWebRender *r, U8 *st)
+{//DolDoc text, no escaping.
+	WRFlush(r);
+	WOAdd(&r->o, st);
+	r->bol = FALSE;
+	r->any = TRUE;
+}
+
+U0 WRText(CWebRender *r, U8 *st)
+{//Visible text (ASCII). Escapes DolDoc.
+	U8 ch;
+
+	while (ch = *st++)
+	{
+		if (r->in_title)
+		{
+			if (r->title_len < 78 && (ch != ' ' || r->title_len && r->title[r->title_len - 1] != ' '))
+			{
+				if (ch == '\n' || ch == '\t' || ch == '\r')
+					ch = ' ';
+				r->title[r->title_len++] = ch;
+				r->title[r->title_len] = 0;
+			}
+		}
+		else if (r->in_a)
+		{//Link label: plain, safe inside quotes
+			if (ch == ' ' || ch == '\n' || ch == '\t' || ch == '\r')
+			{
+				if (r->label.len && r->label.buf[r->label.len - 1] != ' ')
+					WOChr(&r->label, ' ');
+			}
+			else if (r->label.len < WEB_LABEL_MAX)
+			{
+				if (ch == '"')
+					ch = '\'';
+				else if (ch == '\\')
+					ch = '/';
+				if (ch != '$$')
+					WOChr(&r->label, ch);
+			}
+		}
+		else if (r->pre && ch == '\n')
+		{
+			WOChr(&r->o, '\n');
+			r->bol = TRUE;
+			r->any = TRUE;
+		}
+		else if (ch == ' ' || ch == '\n' || ch == '\t' || ch == '\r')
+		{
+			if (r->pre && ch != '\r')
+			{
+				WRFlush(r);
+				WOChr(&r->o, ' ');
+				r->bol = FALSE;
+			}
+			else
+				r->space = TRUE;
+		}
+		else
+		{
+			WRFlush(r);
+			if (ch == '$$')
+				WOAdd(&r->o, "$$$$");
+			else
+				WOChr(&r->o, ch);
+			r->bol = FALSE;
+			r->any = TRUE;
+		}
+	}
+}
+
+U0 WRChar(CWebRender *r, I64 cp)
+{
+	U8 st[8];
+
+	NyaFold(cp, st);
+	WRText(r, st);
+}
+
+Bool NyaAttr(U8 *a, U8 *end, U8 *name, U8 *dst, I64 max)
+{//Find attribute name="value" in a tag's text a..end.
+	I64 n = StrLen(name), i;
+	U8	q;
+
+	dst[0] = 0;
+	while (a < end)
+	{
+		if (!StrNICompare(a, name, n) && (a[-1] == ' ' || a[-1] == '\t' || a[-1] == '\n' || a[-1] == '\r'))
+		{
+			a += n;
+			while (a < end && *a == ' ')
+				a++;
+			if (a < end && *a == '=')
+			{
+				a++;
+				while (a < end && *a == ' ')
+					a++;
+				q = 0;
+				if (*a == '"' || *a == '\'')
+					q = *a++;
+				i = 0;
+				while (a < end && i < max - 1)
+				{
+					if (q && *a == q || !q && (*a == ' ' || *a == '>'))
+						break;
+					dst[i++] = *a++;
+				}
+				dst[i] = 0;
+				return TRUE;
+			}
+		}
+		a++;
+	}
+	return FALSE;
+}
+
+U0 NyaAmpDecode(U8 *st)
+{//&amp; -> & inside attribute values (links).
+	U8 *d = st;
+
+	while (*st)
+	{
+		if (!StrNICompare(st, "&amp;", 5))
+		{
+			*d++ = '&';
+			st += 5;
+		}
+		else
+			*d++ = *st++;
+	}
+	*d = 0;
+}
+
+I64 NyaLinkAdd(U8 *url)
+{//Remember a link, return its number (-1 if full).
+	if (web_links_num >= WEB_LINKS_MAX)
+		return -1;
+	web_links[web_links_num] = StrNew(url, sys_task);
+	return web_links_num++;
+}
+
+U0 WRLinkEnd(CWebRender *r)
+{
+	U8 *st;
+
+	if (!r->in_a)
+		return;
+	r->in_a = FALSE;
+	while (r->label.len && r->label.buf[r->label.len - 1] == ' ')
+		r->label.buf[--r->label.len] = 0;
+	if (!r->label.len)
+		WOAdd(&r->label, "link");
+	if (r->space)
+	{
+		WRFlush(r);
+	}
+	st = MStrPrint("$$MA,\"%s\",LM=\"NyaWebLink(%d);\\n\"$$", r->label.buf, r->link);
+	WRRaw(r, st);
+	Free(st);
+}
+
+U8 *NyaSkipTo(U8 *p, U8 *end, U8 *what)
+{//Next occurrence of what (any case), or end.
+	I64 n = StrLen(what);
+
+	while (p + n <= end)
+	{
+		if (!StrNICompare(p, what, n))
+			return p;
+		p++;
+	}
+	return end;
+}
+
+U0 NyaHtml(CWebRender *r, U8 *html, I64 len)
+{
+	U8	*p = html, *end = html + len, *t, *a, name[16], val[512], val2[256], *u, *enc, *st;
+	I64	 i, cp;
+	Bool close;
+
+	while (p < end)
+	{
+		if (*p == '<')
+		{
+			if (!StrNCompare(p, "<!--", 4))
+			{
+				p = NyaSkipTo(p + 4, end, "-->") + 3;
+				goto nh_next;
+			}
+			t = p + 1;
+			close = FALSE;
+			if (*t == '/')
+			{
+				close = TRUE;
+				t++;
+			}
+			i = 0;
+			while (t < end && i < 15 && ('a' <= *t <= 'z' || 'A' <= *t <= 'Z' || '0' <= *t <= '9'))
+			{
+				if ('A' <= *t <= 'Z')
+					name[i++] = *t++ + 'a' - 'A';
+				else
+					name[i++] = *t++;
+			}
+			name[i] = 0;
+			if (!i && !close && *t != '!' && *t != '?')
+			{//A lone '<' is text
+				WRChar(r, '<');
+				p++;
+				goto nh_next;
+			}
+			a = t;
+			while (t < end && *t != '>')
+			{
+				if (*t == '"' || *t == '\'')
+				{
+					cp = *t++;
+					while (t < end && *t != cp)
+						t++;
+				}
+				if (t < end)
+					t++;
+			}
+			//a..t is the attribute text, p jumps after '>'
+			p = t + 1;
+
+			if (!close && (!StrCompare(name, "script") || !StrCompare(name, "style") ||
+				!StrCompare(name, "svg") || !StrCompare(name, "template") ||
+				!StrCompare(name, "select") || !StrCompare(name, "textarea") ||
+				!StrCompare(name, "iframe") || !StrCompare(name, "object") ||
+				!StrCompare(name, "math") || !StrCompare(name, "canvas")))
+			{
+				st = MStrPrint("</%s", name);
+				p = NyaSkipTo(p, end, st);
+				Free(st);
+				p = NyaSkipTo(p, end, ">") + 1;
+				goto nh_next;
+			}
+			if (!StrCompare(name, "title"))
+			{
+				r->in_title = !close;
+				goto nh_next;
+			}
+			if (!StrCompare(name, "br"))
+			{
+				r->nl++;
+				r->space = FALSE;
+				if (!r->any)
+					r->nl = 0;
+				goto nh_next;
+			}
+			if (!StrCompare(name, "a"))
+			{
+				WRLinkEnd(r);
+				if (!close && NyaAttr(a, t, "href", val, 512))
+				{
+					NyaAmpDecode(val);
+					if (u = NyaUrlAbs(r->base, val))
+					{
+						i = NyaLinkAdd(u);
+						Free(u);
+						if (i >= 0)
+						{
+							WRFlush(r);
+							r->in_a = TRUE;
+							r->link = i;
+							Free(r->label.buf);
+							WOInit(&r->label);
+						}
+					}
+				}
+				goto nh_next;
+			}
+			if (!StrCompare(name, "img"))
+			{
+				if (NyaAttr(a, t, "alt", val, 128) && *val)
+				{
+					WRText(r, "[");
+					WRText(r, val);
+					WRText(r, "]");
+				}
+				else if (r->in_a)
+					WRText(r, "image");
+				goto nh_next;
+			}
+			if (!StrCompare(name, "form"))
+			{
+				r->form_action[0] = 0;
+				r->form_extra[0] = 0;
+				if (!close)
+				{
+					NyaAttr(a, t, "action", val, 512);
+					NyaAmpDecode(val);
+					if (u = NyaUrlAbs(r->base, val))
+					{
+						StrNCopy(r->form_action, u, 500);
+						Free(u);
+					}
+					else
+						StrNCopy(r->form_action, r->base, 500);
+				}
+				WRBreak(r, 1);
+				goto nh_next;
+			}
+			if (!StrCompare(name, "input") && !close)
+			{
+				NyaAttr(a, t, "type", val2, 32);
+				if (!StrICompare(val2, "hidden"))
+				{
+					if (NyaAttr(a, t, "name", val, 128))
+					{
+						enc = NyaUrlEnc(val);
+						i = StrLen(r->form_extra);
+						if (i + StrLen(enc) < 480)
+							StrPrint(r->form_extra + i, "%s=", enc);
+						Free(enc);
+						NyaAttr(a, t, "value", val, 256);
+						enc = NyaUrlEnc(val);
+						i = StrLen(r->form_extra);
+						if (i + StrLen(enc) < 500)
+							StrPrint(r->form_extra + i, "%s&", enc);
+						Free(enc);
+					}
+				}
+				else if (!*val2 || !StrICompare(val2, "text") || !StrICompare(val2, "search") ||
+						 !StrICompare(val2, "url") || !StrICompare(val2, "email"))
+				{
+					if (*r->form_action && NyaAttr(a, t, "name", val, 128))
+					{
+						enc = NyaUrlEnc(val);
+						if (StrFirstOcc(r->form_action, "?"))
+							st = MStrPrint("\x01%s&%s%s=", r->form_action, r->form_extra, enc);
+						else
+							st = MStrPrint("\x01%s?%s%s=", r->form_action, r->form_extra, enc);
+						Free(enc);
+						i = NyaLinkAdd(st);
+						Free(st);
+						if (i >= 0)
+						{
+							st = MStrPrint("$$MA,\"[ Type here... ]\",LM=\"NyaWebLink(%d);\\n\"$$", i);
+							WRRaw(r, st);
+							Free(st);
+							r->space = TRUE;
+						}
+					}
+				}
+				goto nh_next;
+			}
+			if (name[0] == 'h' && '1' <= name[1] <= '6' && !name[2])
+			{
+				WRLinkEnd(r);
+				WRBreak(r, 2);
+				if (close)
+					WRRaw(r, "$$FG$$");
+				else
+					WRRaw(r, "$$FG,BLUE$$");
+				WRBreak(r, 2);
+				goto nh_next;
+			}
+			if (!StrCompare(name, "li"))
+			{
+				if (!close)
+				{
+					WRBreak(r, 1);
+					WRRaw(r, "  * ");
+					r->bol = TRUE;
+				}
+				goto nh_next;
+			}
+			if (!StrCompare(name, "pre"))
+			{
+				WRBreak(r, 1);
+				r->pre = !close;
+				goto nh_next;
+			}
+			if (!StrCompare(name, "hr"))
+			{
+				WRBreak(r, 1);
+				WRRaw(r, "----------------------------------------");
+				WRBreak(r, 1);
+				goto nh_next;
+			}
+			if (!StrCompare(name, "td") || !StrCompare(name, "th"))
+			{
+				if (!close)
+					r->space = TRUE;
+				goto nh_next;
+			}
+			if (!StrCompare(name, "p") || !StrCompare(name, "blockquote") ||
+				!StrCompare(name, "table") || !StrCompare(name, "ul") || !StrCompare(name, "ol") ||
+				!StrCompare(name, "dl") || !StrCompare(name, "figure"))
+			{
+				WRBreak(r, 2);
+				goto nh_next;
+			}
+			if (!StrCompare(name, "div") || !StrCompare(name, "section") ||
+				!StrCompare(name, "article") || !StrCompare(name, "header") ||
+				!StrCompare(name, "footer") || !StrCompare(name, "nav") ||
+				!StrCompare(name, "main") || !StrCompare(name, "aside") ||
+				!StrCompare(name, "tr") || !StrCompare(name, "dt") || !StrCompare(name, "dd") ||
+				!StrCompare(name, "center") || !StrCompare(name, "address") ||
+				!StrCompare(name, "figcaption") || !StrCompare(name, "fieldset") ||
+				!StrCompare(name, "body") || !StrCompare(name, "button"))
+			{
+				WRBreak(r, 1);
+				goto nh_next;
+			}
+			goto nh_next;
+		}
+		if (*p == '&')
+		{
+			a = p + 1;
+			cp = NyaEntity(&a, end);
+			if (cp >= 0)
+			{
+				p = a;
+				WRChar(r, cp);
+				goto nh_next;
+			}
+			WRChar(r, '&');
+			p++;
+			goto nh_next;
+		}
+		cp = NyaUtf8(&p, end);
+		WRChar(r, cp);
+nh_next:
+		i = 0;
+	}
+	WRLinkEnd(r);
+}
+
+//---------------- Pages ----------------
+
+U0 NyaWebLinksClear()
+{
+	I64 i;
+
+	for (i = 0; i < web_links_num; i++)
+		Free(web_links[i]);
+	web_links_num = 0;
+}
+
+U0 NyaWebHeader(U8 *url)
+{
+	"$$WW,1$$";
+	"$$MA,\"< Back\",LM=\"back\\n\"$$  "
+	"$$MA,\"Home\",LM=\"web\\n\"$$  "
+	"$$MA,\"Go to / Search\",LM=\"NyaWebAsk;\\n\"$$  "
+	"$$MA,\"Reload\",LM=\"NyaWebReload;\\n\"$$  $$FG,BLUE$$";
+	NyaPutEsc(url);
+	"$$FG$$\n----------------------------------------"
+	"----------------------------------------\n\n";
+}
+
+U0 NyaWebHome()
+{
+	I64 i;
+
+	DocClear;
+	NyaWebHeader("Home");
+	i = NyaLinkAdd(WEB_FROG);
+	"$$FG,BLUE$$Nya Web$$FG$$  -  a small, simple web browser\n\n";
+	"  $$MA,\"[ Search the web ]\",LM=\"NyaWebAsk;\\n\"$$\n\n";
+	"Simple sites that work well:\n\n";
+	"  * $$MA,\"FrogFind\",LM=\"NyaWebLink(%d);\\n\"$$ - search, and any website made simple\n", i;
+	i = NyaLinkAdd("http://68k.news");
+	"  * $$MA,\"68k.news\",LM=\"NyaWebLink(%d);\\n\"$$ - world news in plain text\n", i;
+	i = NyaLinkAdd("https://en.wikipedia.org/wiki/TempleOS");
+	"  * $$MA,\"Wikipedia: TempleOS\",LM=\"NyaWebLink(%d);\\n\"$$\n", i;
+	i = NyaLinkAdd("http://example.com");
+	"  * $$MA,\"example.com\",LM=\"NyaWebLink(%d);\\n\"$$\n\n", i;
+	"How to use it:\n"
+	"  * Click a link to open it. $$FG,BLUE$$< Back$$FG$$ goes back.\n"
+	"  * In a terminal: $$GREEN$$web example.com$$FG$$ or $$GREEN$$web cat videos$$FG$$ (search).\n"
+	"  * Secure sites (https) open through FrogFind, which makes them simple.\n"
+	"  * Text and links only: no pictures, no videos, no JavaScript.\n";
+	StrCopy(Fs->task_title, "Nya Web");
+}
+
+U0 NyaWebShow(U8 *url, U8 *data, I64 len, I64 kind)
+{
+	CWebRender r;
+
+	MemSet(&r, 0, sizeof(CWebRender));
+	WOInit(&r.o);
+	WOInit(&r.label);
+	r.base = url;
+	r.bol = TRUE;
+	if (kind == 1)
+	{//Plain text
+		r.pre = TRUE;
+		WRText(&r, data);
+	}
+	else
+		NyaHtml(&r, data, len);
+	DocClear;
+	NyaWebHeader(url);
+	"%s\n", r.o.buf;
+	if (r.title_len)
+		StrPrint(Fs->task_title, "Web: %s", r.title);
+	else
+		StrCopy(Fs->task_title, "Nya Web");
+	Free(r.o.buf);
+	Free(r.label.buf);
+}
+
+public U0 NyaWebGo(U8 *input, Bool push=TRUE)
+{//Open an address or search words in this window.
+	U8	*url = NyaWebResolve(input), *data, *loc, *nu;
+	I64	 len, status, kind, tries;
+
+	if (push && web_cur)
+	{
+		if (web_hist_num == WEB_HIST_MAX)
+		{
+			Free(web_hist[0]);
+			MemCopy(web_hist, web_hist + 1, (WEB_HIST_MAX - 1) * sizeof(U8 *));
+			web_hist_num--;
+		}
+		web_hist[web_hist_num++] = web_cur;
+		web_cur = NULL;
+	}
+	NyaWebLinksClear;
+	Fs->title_src = TTS_LOCKED_CONST;
+	for (tries = 0; tries < 6; tries++)
+	{
+		if (!StrNICompare(url, "nya:", 4))
+		{
+			NyaWebHome;
+			goto wg_done;
+		}
+		if (!StrNICompare(url, "https://", 8))
+		{
+			nu = NyaWebViaFrog(url);
+			Free(url);
+			url = nu;
+		}
+		DocClear;
+		"$$FG,BLUE$$Loading$$FG$$ ";
+		NyaPutEsc(url);
+		"\n";
+		StrCopy(Fs->task_title, "Nya Web - loading...");
+		data = NyaHttpGet(url, &len, &status, &loc, &kind);
+		if (300 <= status < 400 && loc)
+		{
+			nu = NyaUrlAbs(url, loc);
+			Free(loc);
+			loc = NULL;
+			if (nu)
+			{
+				Free(data);
+				Free(url);
+				url = nu;
+				goto wg_again;
+			}
+		}
+		Free(loc);
+		DocClear;
+		if (!data)
+		{
+			NyaWebHeader(url);
+			if (status == -1)
+				"$$RED$$This address is not valid.$$FG$$\n";
+			else if (status == -2)
+				"$$RED$$Could not reach this site.$$FG$$ Check the address, or try again.\n";
+			else
+				"$$RED$$The site sent nothing back.$$FG$$\n";
+			StrCopy(Fs->task_title, "Nya Web");
+		}
+		else if (kind == 2)
+		{
+			NyaWebHeader(url);
+			"This is a file (%d bytes), not a page. Nya Web only shows pages.\n", len;
+		}
+		else
+		{
+			if (status >= 400)
+				"$$RED$$Error %d$$FG$$\n", status;
+			NyaWebShow(url, data, len, kind);
+		}
+		Free(data);
+		goto wg_done;
+wg_again:
+		len = 0;
+	}
+wg_done:
+	Free(web_cur);
+	web_cur = StrNew(url, sys_task);
+	Free(url);
+	DocTop;
+}
+
+public U0 NyaWebLink(I64 n)
+{//A link on the page was clicked.
+	U8 *ans, *enc, *st;
+
+	if (!(0 <= n < web_links_num))
+		return;
+	if (web_links[n][0] == 1)
+	{//Search box: ask for the words
+		ans = PopUpGetStr("Type, then press Enter:\n");
+		if (ans && *ans)
+		{
+			enc = NyaUrlEnc(ans);
+			st = MStrPrint("%s%s", web_links[n] + 1, enc);
+			NyaWebGo(st);
+			Free(st);
+			Free(enc);
+		}
+		Free(ans);
+	}
+	else
+	{
+		st = StrNew(web_links[n]);
+		NyaWebGo(st);
+		Free(st);
+	}
+}
+
+public U0 NyaWebAsk()
+{//Go to an address, or search.
+	U8 *ans = PopUpGetStr("Address, or words to search:\n");
+
+	if (ans && *ans)
+		NyaWebGo(ans);
+	Free(ans);
+}
+
+public U0 NyaWebReload()
+{
+	U8 *st;
+
+	if (web_cur)
+	{
+		st = StrNew(web_cur);
+		NyaWebGo(st, FALSE);
+		Free(st);
+	}
+}
+
+public U0 NyaWebGoBack()
+{
+	U8 *st;
+
+	if (!web_hist_num)
+	{
+		NyaWebGo(WEB_HOME, FALSE);
+		return;
+	}
+	st = web_hist[--web_hist_num];
+	NyaWebGo(st, FALSE);
+	Free(st);
+}

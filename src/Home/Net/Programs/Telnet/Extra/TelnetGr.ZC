@@ -156,7 +156,7 @@ U0 HandleControlCodes(U8 ch) {
     if (ch == 0x24) {
       // ch = "//$$$$";
     }
-    if (ch >= 32 && ch < 256) // ZealOS's ASCII is up to 255
+    if (ch >= 32 && ch < 256) // Nya OS's ASCII is up to 255
     {
       term.screen[term.cursor_y][term.cursor_x].ch = ch;
       term.screen[term.cursor_y][term.cursor_x].color = term.current_color;

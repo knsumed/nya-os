@@ -1,4 +1,4 @@
-// Main ZealOS header
+// Main Nya OS header
 
 #help_index ""
 extern class CAOT;
@@ -293,7 +293,7 @@ public class CMathODE
 				 h, h_min, h_max;
 
 	//This is not precise, just a ballpark.
-	//ZealOS CMathODE's are for video games
+	//Nya OS CMathODE's are for video games
 	//not science.	It bails if it takes
 	//too long.
 	F64			 min_tolerance, max_tolerance;
@@ -4310,7 +4310,7 @@ public class CSysFixedArea
 #define SCF_NO_SHIFT	(1 << SCf_NO_SHIFT)
 #define SCF_KEY_DESC	(1 << SCf_KEY_DESC)
 
-//ZealOS places a 1 in bit 7 for
+//Nya OS places a 1 in bit 7 for
 //keys with an E0 prefix.
 //See $LK,"::/Doc/CharOverview.DD"$ and $LK,"KbdHandler",A="MN:KbdHandler"$().
 #define SC_ESC			0x01

@@ -247,6 +247,91 @@ U0 WinCalcIdles()
 	}
 }
 
+#define WIN_GHOST_MOVE		0
+#define WIN_GHOST_CORNER	1
+#define WIN_GHOST_LEFT		2
+#define WIN_GHOST_BOTTOM	3
+#define WIN_GHOST_RIGHT		4
+
+I64 WinCellRound(I64 pix)
+{//Nearest text cell edge, also for negative pixels.
+	return (pix + FONT_WIDTH / 2 + FONT_WIDTH * 1000) / FONT_WIDTH - 1000;
+}
+
+extern I64 WinMgrSleep(Bool flush_messages=FALSE);
+
+U0 WinGhostLoop(CTask *task, I64 mode)
+{//Nya OS: an outline follows the mouse pixel by pixel, the window lands when released.
+	I64 x0 = mouse.pos.x, y0 = mouse.pos.y, dx, dy, l, t, r, b, w, h,
+		fl = (task->win_left - 1) * FONT_WIDTH, ft = (task->win_top - 1) * FONT_HEIGHT,
+		fr = (task->win_right + 2) * FONT_WIDTH - 1, fb = (task->win_bottom + 2) * FONT_HEIGHT - 1;
+
+	if (!mouse.lb)
+		return;
+	WinToTop(task);
+	win_ghost_l = fl; win_ghost_t = ft; win_ghost_r = fr; win_ghost_b = fb;
+	win_ghost_on = TRUE;
+	while (mouse.lb && TaskValidate(task))
+	{
+		dx = mouse.pos.x - x0;
+		dy = mouse.pos.y - y0;
+		l = fl; t = ft; r = fr; b = fb;
+		switch (mode)
+		{
+			case WIN_GHOST_MOVE:	l += dx; r += dx; t += dy; b += dy;	break;
+			case WIN_GHOST_CORNER:	r += dx; b += dy;					break;
+			case WIN_GHOST_LEFT:	l += dx;							break;
+			case WIN_GHOST_BOTTOM:	b += dy;							break;
+			case WIN_GHOST_RIGHT:	r += dx;							break;
+		}
+		if (mode == WIN_GHOST_MOVE)
+		{
+			if (t < (win_top_min - 1) * FONT_HEIGHT)
+			{
+				b += (win_top_min - 1) * FONT_HEIGHT - t;
+				t = (win_top_min - 1) * FONT_HEIGHT;
+			}
+		}
+		else
+		{
+			if (r - l < 14 * FONT_WIDTH)
+			{
+				if (mode == WIN_GHOST_LEFT)
+					l = r - 14 * FONT_WIDTH;
+				else
+					r = l + 14 * FONT_WIDTH;
+			}
+			if (b - t < 5 * FONT_HEIGHT)
+				b = t + 5 * FONT_HEIGHT;
+			if (r > GR_WIDTH - 1)
+				r = GR_WIDTH - 1;
+			if (b > GR_HEIGHT - 1)
+				b = GR_HEIGHT - 1;
+			if (l < 0)
+				l = 0;
+		}
+		win_ghost_l = l; win_ghost_t = t; win_ghost_r = r; win_ghost_b = b;
+		WinMgrSleep;
+	}
+	win_ghost_on = FALSE;
+	if (!TaskValidate(task))
+		return;
+	l = WinCellRound(win_ghost_l) + 1;
+	t = WinCellRound(win_ghost_t) + 1;
+	r = WinCellRound(win_ghost_r + 1) - 2;
+	b = WinCellRound(win_ghost_b + 1) - 2;
+	if (mode == WIN_GHOST_MOVE)
+	{
+		w = task->win_width;
+		h = task->win_height;
+		r = l + w - 1;
+		b = t + h - 1;
+	}
+	WinHorz(l, r, task);
+	WinVert(t, b, task);
+	WinToTop(task);
+}
+
 I64 WinMgrSleep(Bool flush_messages = FALSE)
 {
 	I64 timeout_val, message_code=0;
@@ -947,80 +1032,36 @@ wmt_start:
 							old_mouse.lb = TRUE;
 							goto wmt_start;
 						}
-						x = mouse.pos_text.x - task->win_left;
-						if (mouse.lb)
-						{
-							WinToTop(task);
-							while (mouse.lb && TaskValidate(task))
-							{
-								WinHorz(mouse.pos_text.x - x, task->win_width - 1 + mouse.pos_text.x - x, task);
-								WinVert(mouse.pos_text.y + 1, task->win_height + mouse.pos_text.y, task);
-								WinMgrSleep;
-							}
-						}
+						WinGhostLoop(task, WIN_GHOST_MOVE);
 						old_mouse.lb = FALSE;
 						goto wmt_start;
 					}
 					if (task->win_left == mouse.pos_text.x + 1 &&
 						task->win_top - 1 <= mouse.pos_text.y <= task->win_bottom + 1)
 					{
-						y = mouse.pos_text.y - task->win_top;
-						if (mouse.lb)
-						{
-							WinToTop(task);
-							while (mouse.lb && TaskValidate(task))
-							{
-								WinHorz(mouse.pos_text.x + 1, task->win_width + mouse.pos_text.x, task);
-								WinVert(mouse.pos_text.y - y, task->win_height - 1 + mouse.pos_text.y - y, task);
-								WinMgrSleep;
-							}
-						}
+						WinGhostLoop(task, WIN_GHOST_LEFT);
 						old_mouse.lb = FALSE;
 						goto wmt_start;
 					}
-					if (task->win_right + 1 == mouse.pos_text.x &&
-						task->win_bottom + 1 == mouse.pos_text.y)
-					{
-						if (mouse.lb)
-						{
-							WinToTop(task);
-							while (mouse.lb && TaskValidate(task))
-							{
-								WinHorz(task->win_left, mouse.pos_text.x - 1, task);
-								WinVert(task->win_top, mouse.pos_text.y - 1, task);
-								WinMgrSleep;
-							}
-						}
+					if (task->win_right <= mouse.pos_text.x <= task->win_right + 1 &&
+						task->win_bottom <= mouse.pos_text.y <= task->win_bottom + 1 &&
+						(mouse.pos_text.x == task->win_right + 1 || mouse.pos_text.y == task->win_bottom + 1))
+					{//Bottom right corner (a bigger zone, next to the scroll bars)
+						WinGhostLoop(task, WIN_GHOST_CORNER);
 						old_mouse.lb = FALSE;
 						goto wmt_start;
 					}
 					if (task->win_bottom == mouse.pos_text.y - 1 &&
 						task->win_left <= mouse.pos_text.x <= task->win_right)
 					{
-						if (mouse.lb)
-						{
-							WinToTop(task);
-							while (mouse.lb && TaskValidate(task))
-							{
-								WinVert(task->win_top, mouse.pos_text.y - 1, task);
-								WinMgrSleep;
-							}
-						}
+						WinGhostLoop(task, WIN_GHOST_BOTTOM);
 						old_mouse.lb = FALSE;
 						goto wmt_start;
 					}
 					if (task->win_right == mouse.pos_text.x - 1 &&
 						task->win_top <= mouse.pos_text.y <= task->win_bottom)
 					{
-						if (mouse.lb)
-						{
-							WinToTop(task);
-							while (mouse.lb && TaskValidate(task))
-							{
-								WinHorz(task->win_left, mouse.pos_text.x - 1, task);
-								WinMgrSleep;
-							}
-						}
+						WinGhostLoop(task, WIN_GHOST_RIGHT);
 						old_mouse.lb = FALSE;
 						goto wmt_start;
 					}

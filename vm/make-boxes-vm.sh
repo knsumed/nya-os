@@ -4,6 +4,7 @@
 # Works with Boxes from your distribution and with the Flatpak version.
 # Nya OS needs its disk and CD on SATA (AHCI), so we define the VM ourselves
 # instead of letting Boxes pick virtio, which Nya OS cannot use.
+# The network card is an AMD PCnet, which the Nya OS web browser can use.
 set -e
 [ -f "$1" ] || { echo "Give the ISO file: $0 Nya-OS-<date>.iso"; exit 1; }
 ISO="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
@@ -20,7 +21,7 @@ else
 fi
 mkdir -p "$IMAGES"
 DISK="$IMAGES/nya-os.qcow2"
-[ -f "$DISK" ] || $QIMG create -f qcow2 "$DISK" 4G
+[ -f "$DISK" ] || $QIMG create -f qcow2 "$DISK" 4G   # an existing disk is kept
 
 XML="$(mktemp)"
 cat > "$XML" <<XEOF
@@ -50,6 +51,9 @@ cat > "$XML" <<XEOF
       <target dev='sdb' bus='sata'/>
       <readonly/>
     </disk>
+    <interface type='user'>
+      <model type='pcnet'/>
+    </interface>
     <input type='keyboard' bus='ps2'/>
     <input type='mouse' bus='ps2'/>
     <graphics type='spice' autoport='yes'/>
@@ -62,3 +66,4 @@ rm -f "$XML"
 echo
 echo "Done. Open GNOME Boxes: the \"Nya OS\" machine is in the list. Click it to start."
 echo "Install: answer Y, then I, then L, then Y to reboot. It then starts from its disk."
+echo "Running this script again updates the machine (new ISO, network card) and keeps its disk."

@@ -96,7 +96,7 @@ public U0 DCLighting(CDC *dc, CD3I32 *p1, CD3I32 *p2, CD3I32 *p3, CColorROPU32 c
 	//gives an illumination number.
 	//65536*65536>>16=65536
 
-	//ZealOS will generate a random U16
+	//Nya OS will generate a random U16
 	//and compare to dither_probability_u16 and
 	//will pick from two colors.
 	//Probability dithering does not work with thick>1 at this time.
@@ -403,7 +403,7 @@ public CDC *DCLoad(U8 *src, I64 *_size=NULL, CTask *task=NULL)
 #define GR_FILE_MAX 	(offset(CDC.end) - offset(CDC.start) + COLORS_NUM * sizeof(CBGR24) + GR_WIDTH * GR_HEIGHT)
 
 public I64 GRWrite(U8 *filename, CDC *dc, I64 dcsf_flags=NONE)
-{//ZealOS GR File.
+{//Nya OS GR File.
 	I64 size;
 	U8 *st = ExtDefault(filename, "GR"), *src = DCSave(dc, &size, dcsf_flags);
 	FileWrite(st, src, size);
@@ -414,7 +414,7 @@ public I64 GRWrite(U8 *filename, CDC *dc, I64 dcsf_flags=NONE)
 }
 
 public CDC *GRRead(U8 *filename, CTask *task=NULL)
-{//ZealOS GR File.
+{//Nya OS GR File.
 	CDC *dc = NULL;
 	U8  *st = ExtDefault(filename, "GR"), *src = FileRead(st);
 	if (src)

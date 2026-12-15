@@ -20,7 +20,7 @@ public I64 PopUpColor(U8 *header=NULL, Bool allow_transparent=TRUE, Bool allow_d
 }
 
 public I64 PopUpColorLighting(U8 *header=NULL)
-{//Chooser for std ZealOS $LK,"DCLighting",A="MN:DCLighting"$() color.
+{//Chooser for std Nya OS $LK,"DCLighting",A="MN:DCLighting"$() color.
 	I64   i;
 	CDoc *doc = DocNew;
 

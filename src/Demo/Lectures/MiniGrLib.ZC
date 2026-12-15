@@ -181,10 +181,10 @@ U0 MiniGrLibDemo()
 
 
 /*
-We are returning graphics to normal operations under ZealOS.
-It is not normal to by-pass the ZealOS graphcis routines.
-The ZealOS graphics don't know the framebuffer has changed.
-This function tells ZealOS to update whole screen.
+We are returning graphics to normal operations under Nya OS.
+It is not normal to by-pass the Nya OS graphcis routines.
+The Nya OS graphics don't know the framebuffer has changed.
+This function tells Nya OS to update whole screen.
 */
 	//<CTRL-ALT-v> will flush screen VGA cache and un-set framebuffer-busy bit.
 	LFBFlush;

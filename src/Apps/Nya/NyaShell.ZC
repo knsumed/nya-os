@@ -5,17 +5,17 @@
 
 #help_index "Nya/Shell"
 
-#define NYA_CMDS_NUM	29
+#define NYA_CMDS_NUM	31
 
 U8 *nya_cmds[NYA_CMDS_NUM] = {
 	"help", "list", "ls", "cd", "open", "edit", "nano", "copy", "cp", "move", "mv",
 	"delete", "rm", "mkdir", "notes", "calc", "calendar", "cal", "tmp", "wallpaper",
-	"clear", "date", "lock", "password", "install", "reboot", "exit", "about", "sudo"};
+	"clear", "date", "lock", "password", "install", "reboot", "exit", "about", "sudo", "web", "back"};
 
-U8 *nya_help_names[18] = {
+U8 *nya_help_names[19] = {
 	"help", "list", "cd", "open", "edit", "copy", "move", "delete", "mkdir",
-	"notes", "calc", "calendar", "tmp", "wallpaper", "clear", "date", "lock", "password"};
-U8 *nya_help_text[18] = {
+	"notes", "calc", "calendar", "tmp", "wallpaper", "clear", "date", "lock", "password", "web"};
+U8 *nya_help_text[19] = {
 	"help [command]       show help. Example: help tmp",
 	"list [folder]        show files (also: ls). Example: list Notes",
 	"cd <folder>          go into a folder. cd .. goes back. Example: cd Notes",
@@ -29,11 +29,12 @@ U8 *nya_help_text[18] = {
 	"calc [math]          calculator window, or quick math. Example: calc 12*4+7",
 	"calendar [add]       calendar window (also: cal). Example: calendar add",
 	"tmp <action> <name>  package manager. Example: tmp install budget",
-	"wallpaper [name]     change wallpaper: temple, sword, plain. Example: wallpaper sword",
+	"wallpaper [name]     change wallpaper and colours: sword, wave, neko, elephant, add rose. Example: wallpaper neko",
 	"clear                clear the terminal",
 	"date                 show date and time",
 	"lock                 lock the screen",
-	"password             set the password asked at start and by lock"};
+	"password             set the password asked at start and by lock",
+	"web [address]        simple web browser. Example: web example.com or web cat videos"};
 
 U8 *NyaLower(U8 *st)
 {//Lower case copy, MAlloced.
@@ -102,7 +103,7 @@ U0 NyaHelp(U8 *cmd=NULL)
 			NyaTmpCmd;
 			return;
 		}
-		for (i = 0; i < 18; i++)
+		for (i = 0; i < 19; i++)
 			if (!StrICompare(cmd, nya_help_names[i]))
 			{
 				"$$BLUE$$%s$$FG$$\n", nya_help_text[i];
@@ -112,14 +113,14 @@ U0 NyaHelp(U8 *cmd=NULL)
 		return;
 	}
 	"\n$$BLUE$$$$UL,1$$Nya OS commands$$UL,0$$$$FG$$   (type help <command> for an example)\n\n";
-	for (i = 0; i < 18; i++)
+	for (i = 0; i < 19; i++)
 		"  %s\n", nya_help_text[i];
 	"\n$$BLUE$$Keys$$FG$$\n"
 	"  Alt+Left / Alt+Right   window to left / right half\n"
 	"  Alt+Up / Alt+Down      maximize / center the window\n"
 	"  Drag a window by its title, resize it by its corner.\n"
 	"  Ctrl+C / Ctrl+V        copy / paste,   Esc closes an app\n"
-	"\nNya OS runs on ZealOS: you can also type any ZealC code, like Dir; or 1+2*3;\n\n";
+	"\nYou can also type any ZealC code, like Dir; or 1+2*3;\n\n";
 }
 
 //---------------- Lock screen ----------------
@@ -385,6 +386,7 @@ public U0 NyaCmd(U8 *_line)
 	I64	 argc, i;
 	F64	 v;
 	CDate cdt;
+	Bool rose;
 
 	MemSet(argv, 0, sizeof(U8 *) * NYA_ARGS_MAX);
 	argc = NyaSplit(line, argv);
@@ -489,18 +491,46 @@ public U0 NyaCmd(U8 *_line)
 	}
 	else if (!StrCompare(c, "tmp"))
 		NyaTmpCmd(argv[1], argv[2]);
+	else if (!StrCompare(c, "web"))
+	{//Everything after "web" is the address or the search
+		if (argc > 1)
+			NyaWeb(_line + (argv[1] - line));
+		else
+			NyaWeb("");
+	}
+	else if (!StrCompare(c, "back"))
+		NyaWebBack;
 	else if (!StrCompare(c, "wallpaper"))
 	{
 		if (argc < 2)
 			NyaWallPick;
-		else if (StrIMatch("temple", argv[1]))
-			NyaWallSet(0);
-		else if (StrIMatch("sword", argv[1]) || StrIMatch("scale", argv[1]))
-			NyaWallSet(1);
-		else if (StrIMatch("plain", argv[1]) || StrIMatch("blue", argv[1]))
-			NyaWallSet(2);
 		else
-			"Wallpapers: temple, sword, plain. Example: wallpaper sword\n";
+		{
+			i = -1;
+			rose = argc > 2 && (StrIMatch("rose", argv[2]) || StrIMatch("pink", argv[2]));
+			if ('1' <= argv[1][0] <= '6')
+				i = argv[1][0] - '1';
+			else if (StrIMatch("sword", argv[1]) || StrIMatch("scale", argv[1]))
+				i = 0;
+			else if (StrIMatch("wave", argv[1]) || StrIMatch("hokusai", argv[1]))
+				i = 1;
+			else if (StrIMatch("neko", argv[1]) || StrIMatch("cat", argv[1]))
+				i = 2;
+			else if (StrIMatch("elephant", argv[1]))
+				i = 3;
+			if (rose && i == 0)
+				i = 4;
+			if (rose && i == 3)
+				i = 5;
+			if (i < 0)
+				"Wallpapers: sword, wave, neko, elephant, sword rose, elephant rose (or 1 to 6).\n"
+				"Example: wallpaper elephant rose\n";
+			else
+			{
+				NyaWallSet(i);
+				"Wallpaper: %s\n", nya_wall_names[i];
+			}
+		}
 	}
 	else if (!StrCompare(c, "clear") || !StrCompare(c, "cls"))
 		DocClear;
@@ -524,7 +554,7 @@ public U0 NyaCmd(U8 *_line)
 	else if (!StrCompare(c, "exit") || !StrCompare(c, "quit"))
 		Exit;
 	else if (!StrCompare(c, "about") || !StrCompare(c, "version"))
-		"Nya OS %s, a fork of ZealOS (TempleOS family). Public domain.\n", NYA_VERSION;
+		"Nya OS %s, built on ZealOS (TempleOS family). Public domain.\n", NYA_VERSION;
 	else if (NyaPkgFind(c) >= 0)
 		NyaPkgRun(c);
 	else
@@ -601,20 +631,21 @@ U0 NyaWinSnap(I64 how, CTask *task=NULL)
 	{
 		case 0:
 			WinHorz(1, TEXT_COLS / 2 - 1, task);
-			WinVert(3, TEXT_ROWS - 2, task);
+			WinVert(NYA_TOP_ROW, TEXT_ROWS - 2, task);
 			break;
 		case 1:
 			WinHorz(TEXT_COLS / 2 + 1, TEXT_COLS - 2, task);
-			WinVert(3, TEXT_ROWS - 2, task);
+			WinVert(NYA_TOP_ROW, TEXT_ROWS - 2, task);
 			break;
 		case 2:
-			WinMax(task);
+			WinHorz(1, TEXT_COLS - 2, task);
+			WinVert(NYA_TOP_ROW, TEXT_ROWS - 2, task);
 			break;
 		case 3:
 			cols = TEXT_COLS * 2 / 3;
 			rows = TEXT_ROWS * 2 / 3;
 			l = (TEXT_COLS - cols) / 2;
-			t = (TEXT_ROWS - rows) / 2 + 1;
+			t = MaxI64((TEXT_ROWS - rows) / 2 + 1, NYA_TOP_ROW);
 			WinHorz(l, l + cols - 1, task);
 			WinVert(t, t + rows - 1, task);
 			break;
@@ -622,8 +653,51 @@ U0 NyaWinSnap(I64 how, CTask *task=NULL)
 	WinToTop(task);
 }
 
+U0 NyaWinGrow(I64 dx, I64 dy)
+{//Alt+Shift+arrows: make the focused window bigger or smaller.
+	CTask *task = sys_focus_task;
+
+	if (!TaskValidate(task) || task == sys_winmgr_task)
+		return;
+	WinHorz(task->win_left, ClampI64(task->win_right + dx, task->win_left + 12, TEXT_COLS - 2), task);
+	WinVert(task->win_top, ClampI64(task->win_bottom + dy, task->win_top + 3, TEXT_ROWS - 2), task);
+}
+
 Bool NyaPutKey(I64 ch, I64 sc)
-{//Alt+arrows snap the focused window.
+{//Alt+arrows snap the focused window. Alt+Shift+arrows resize it.
+	if (sc & SCF_ALT && sc & SCF_SHIFT && !(sc & SCF_CTRL) && !ch)
+	{
+		switch (sc.u8[0])
+		{
+			case SC_CURSOR_LEFT:
+				if (sc & SCF_KEY_DESC)
+					KeyDescSet("Win /Narrower");
+				else
+					NyaWinGrow(-4, 0);
+				return TRUE;
+
+			case SC_CURSOR_RIGHT:
+				if (sc & SCF_KEY_DESC)
+					KeyDescSet("Win /Wider");
+				else
+					NyaWinGrow(4, 0);
+				return TRUE;
+
+			case SC_CURSOR_UP:
+				if (sc & SCF_KEY_DESC)
+					KeyDescSet("Win /Shorter");
+				else
+					NyaWinGrow(0, -2);
+				return TRUE;
+
+			case SC_CURSOR_DOWN:
+				if (sc & SCF_KEY_DESC)
+					KeyDescSet("Win /Taller");
+				else
+					NyaWinGrow(0, 2);
+				return TRUE;
+		}
+	}
 	if (sc & SCF_ALT && !(sc & SCF_CTRL) && !(sc & SCF_SHIFT) && !ch)
 	{
 		switch (sc.u8[0])
@@ -672,12 +746,15 @@ U0 NyaBarAction(I64 i)
 	switch (i)
 	{
 		case 0: User;							break;
-		case 1: NyaLaunch("NyaNotes");			break;
-		case 2: NyaLaunch("NyaCalc");			break;
-		case 3: NyaLaunch("NyaCalendar");		break;
-		case 4: NyaLaunch("NyaPackages");		break;
-		case 5: User("NyaWallPick;Exit;\n");	break;
-		case 6: User("NyaHelp;\n");				break;
+		case 1: NyaWebWin("");					break;
+		case 2: NyaLaunch("NyaNotes");			break;
+		case 3: NyaLaunch("NyaCalc");			break;
+		case 4: NyaLaunch("NyaCalendar");		break;
+		case 5: NyaLaunch("NyaPackages");		break;
+		case 6: User("NyaWallPick;Exit;\n");	break;
+		case 7: User("NyaHelp;\n");				break;
+		case NYA_BAR_LOGO:  User("NyaHelp;\n");	break;
+		case NYA_BAR_CLOCK: NyaLaunch("NyaCalendar");	break;
 		case NYA_BAR_LOCK:
 			if (FileFind("::/Home/Password.TXT"))
 				NyaLaunch("NyaLock");

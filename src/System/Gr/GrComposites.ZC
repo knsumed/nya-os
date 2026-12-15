@@ -394,7 +394,7 @@ public U0 DrawWaitMouse(CDC *dc, I64 x, I64 y)
 
 #help_index "Graphics/GR Files;Graphics/Screen"
 public Bool GRScreenCaptureRead(U8 *filename, CDC *dc=gr.dc, I64 x=0, I64 y=0)
-{//GrBlot ZealOS GR File to dc, x, y.
+{//GrBlot Nya OS GR File to dc, x, y.
 	CDC *dc2;
 
 	if (dc2 = GRRead(filename))
@@ -410,7 +410,7 @@ public Bool GRScreenCaptureRead(U8 *filename, CDC *dc=gr.dc, I64 x=0, I64 y=0)
 }
 
 public I64 GRScreenCaptureWrite(U8 *filename, Bool include_zoom=TRUE)
-{//Capture screen to a ZealOS GR File.
+{//Capture screen to a Nya OS GR File.
 	I64  size;
 	CDC *dc = DCScreenCapture(include_zoom);
 

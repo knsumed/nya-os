@@ -1,0 +1,130 @@
+//Nya Web: a small, simple web browser (text and links).
+//This part is loaded at boot. The network stack (::/Home/Net) and the
+//browser itself (NyaWebNet.ZC) are loaded the first time you open Web.
+
+#help_index "Nya/Web"
+
+CTask	*nya_web_task	 = NULL;	//The browser window
+U8		*nya_web_pending = NULL;	//Address to open in it
+Bool	 nya_net_loaded	 = FALSE;
+I64		 nya_net_state	 = 0;		//0=not tried 1=up -1=no network card -2=no address
+
+Bool NyaNetCardFound()
+{//Network cards Nya OS has drivers for.
+	if (PCIDevFind(,, 0x1022, 0x2000))	return TRUE; //AMD PCnet (VirtualBox, QEMU pcnet)
+	if (PCIDevFind(,, 0x8086, 0x100F))	return TRUE; //Intel E1000 82545EM
+	if (PCIDevFind(,, 0x10EC, 0x8139))	return TRUE; //Realtek RTL8139
+	if (PCIDevFind(,, 0x1AF4, 0x1000))	return TRUE; //VirtIO network (legacy)
+	return FALSE;
+}
+
+public Bool NyaNetUp()
+{//Start the network once. TRUE if it works.
+	I64 i;
+
+	if (nya_net_state == 1)
+		return TRUE;
+	if (!NyaNetCardFound)
+	{
+		nya_net_state = -1;
+		return FALSE;
+	}
+	if (!nya_net_loaded)
+	{
+		"Starting the network...\n";
+		Sys("Cd(\"::/Home/Net\");#include \"Load\";#include \"::/Apps/Nya/NyaWebNet\";"
+			"LBtr(&net_log_task->display_flags, DISPLAYf_SHOW);");
+		nya_net_loaded = TRUE;
+		WinZBufUpdate;
+		WinToTop;
+		WinFocus;
+	}
+	for (i = 0; i < 3 && !CallExtStr("NyaNetAddr"); i++)
+	{
+		"Getting an address (DHCP)...\n";
+		Sys("NetConfigure;");
+	}
+	if (CallExtStr("NyaNetAddr"))
+	{
+		nya_net_state = 1;
+		nya_net_up = TRUE;
+		return TRUE;
+	}
+	nya_net_state = -2;
+	return FALSE;
+}
+
+U0 NyaWebNoNet()
+{
+	if (nya_net_state == -1)
+		"$$RED$$No network card found.$$FG$$\n"
+		"In a virtual machine, add a network card of type $$BLUE$$pcnet$$FG$$\n"
+		"(VirtualBox: PCnet-FAST III). The scripts in vm/ do this for you.\n";
+	else
+		"$$RED$$The network card did not get an address (DHCP).$$FG$$\n"
+		"Check the cable or the virtual machine network, then try again.\n";
+}
+
+U0 NyaWebPending()
+{//Open the address left for this window.
+	U8 *url = nya_web_pending;
+
+	nya_web_pending = NULL;
+	if (!NyaNetUp)
+	{
+		NyaWebNoNet;
+		return;
+	}
+	if (url)
+	{
+		CallExtStr("NyaWebGo", url, TRUE);
+		Free(url);
+	}
+	else
+		CallExtStr("NyaWebGo", "", TRUE);
+}
+
+public U0 NyaWebStart()
+{//Make the current terminal the browser window.
+	nya_web_task = Fs;
+	AutoComplete;
+	DocClear;
+	NyaAppWin("Nya Web", TEXT_COLS - 16, TEXT_ROWS - 14);
+	Fs->text_attr = WHITE << 4 + BLACK;
+	NyaWebPending;
+}
+
+public U0 NyaWebWin(U8 *url)
+{//Open an address in the browser window (makes one if needed).
+	nya_web_pending = StrNew(url, sys_task);
+	if (TaskValidate(nya_web_task) && nya_web_task != Fs)
+	{
+		WinToTop(nya_web_task);
+		WinFocus(nya_web_task);
+		XTalk(nya_web_task, "NyaWebPending;\n");
+	}
+	else
+		User("NyaWebStart;\n");
+}
+
+public U0 NyaWeb(U8 *url="")
+{//web command: in the browser window go there, else open the browser.
+	if (Fs == nya_web_task)
+	{
+		nya_web_pending = StrNew(url, sys_task);
+		NyaWebPending;
+	}
+	else
+		NyaWebWin(url);
+}
+
+public U0 NyaWebBack()
+{
+	if (Fs != nya_web_task)
+	{
+		"back works in the Web window.\n";
+		return;
+	}
+	if (NyaNetUp)
+		CallExtStr("NyaWebGoBack");
+}

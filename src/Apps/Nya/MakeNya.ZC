@@ -1,7 +1,7 @@
 //Loads all of Nya OS at boot, in the System task.
 //See ::/HomeSys.ZC
 
-#define NYA_VERSION "0.1"
+#define NYA_VERSION "0.2"
 
 #include "::/Apps/Nya/NyaUI"
 #include "::/Apps/Nya/NyaWall"
@@ -9,6 +9,7 @@
 #include "::/Apps/Nya/NyaCal"
 #include "::/Apps/Nya/NyaNotes"
 #include "::/Apps/Nya/NyaTmp"
+#include "::/Apps/Nya/NyaWeb"
 #include "::/Apps/Nya/NyaShell"
 
 U0 NyaStartUp()

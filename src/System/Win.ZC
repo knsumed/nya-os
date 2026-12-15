@@ -7,6 +7,12 @@ CMouseStateGlobals old_mouse = {{-1000, -1000, 0}, {-1000, -1000, 0}, {-1000, -1
 };
 
 public CWinMgrGlobals winmgr = {0, 0, 0, WINMGR_FPS, tS, tS, NULL, FALSE, FALSE, FALSE};
+
+//Nya OS: first text row a window may use (the top bar is above it).
+public I64 win_top_min = 3;
+//Nya OS: outline that follows the mouse while a window is moved or resized.
+public Bool win_ghost_on = FALSE;
+public I64 win_ghost_l, win_ghost_t, win_ghost_r, win_ghost_b;
 winmgr.t = CAlloc(sizeof(CWinMgrTimingGlobals));
 winmgr.t->last_calc_idle_time = tS;
 
@@ -200,8 +206,44 @@ U0 DrawMouse(CDC *dc)
 	}
 }
 
+U0 WinGhostDraw(CDC *dc)
+{//Pixel outline of the window being moved or resized.
+	I64 i;
+
+	for (i = 0; i < 3; i++)
+	{
+		if (i == 1)
+			dc->color = WHITE;
+		else
+			dc->color = BLUE;
+		GrBorder(dc, win_ghost_l + i, win_ghost_t + i, win_ghost_r - i, win_ghost_b - i);
+	}
+}
+
+U0 WinGripDraw(CDC *dc)
+{//Resize grip in the bottom right corner of the focused window.
+	CTask	*task = sys_focus_task;
+	I64		 x, y, i;
+
+	if (!TaskValidate(task) || task == sys_winmgr_task ||
+		Bt(&task->display_flags, DISPLAYf_NO_BORDER) || Bt(&task->win_inhibit, WIf_SELF_BORDER))
+		return;
+	x = (task->win_right + 1) * FONT_WIDTH;
+	y = (task->win_bottom + 1) * FONT_HEIGHT;
+	if (x + FONT_WIDTH > GR_WIDTH || y + FONT_HEIGHT > GR_HEIGHT)
+		return;
+	dc->color = BLUE;
+	GrRect(dc, x, y, FONT_WIDTH, FONT_HEIGHT);
+	dc->color = WHITE;
+	for (i = 1; i < FONT_WIDTH; i += 3)
+		GrLine(dc, x + i, y + FONT_HEIGHT - 1, x + FONT_WIDTH - 1, y + i);
+}
+
 U0 WinFinalUpdate(CDC *dc)
 {
+	WinGripDraw(dc);
+	if (win_ghost_on)
+		WinGhostDraw(dc);
 	if (mouse_grid.show)
 		DrawWinGrid(dc);
 	if (mouse_grid.coord)
@@ -495,10 +537,10 @@ public U0 WinTileHorz()
 				c = 1;
 			else if (c > 4)
 				c = 4;
-			vert_size = (TEXT_ROWS - 1) / c;
+			vert_size = (TEXT_ROWS - win_top_min) / c;
 
 			WinHorz(1 - no_border, TEXT_COLS - 2 + no_border, task);
-			WinVert((i & 3) * vert_size + 3 - no_border, (i & 3 + 1) * vert_size + no_border, task);
+			WinVert((i & 3) * vert_size + win_top_min - no_border, (i & 3 + 1) * vert_size + win_top_min - 2 + no_border, task);
 			last_task = task;
 			if (i & 3 == 3)
 				WinVert(task->win_top, TEXT_ROWS - 2, task);
@@ -543,7 +585,7 @@ public U0 WinTileVert()
 				c = 4;
 			horz_size = TEXT_COLS / c;
 			WinHorz((i & 3) * horz_size + 1 - no_border, (i & 3 + 1) * horz_size - 1 + no_border, task);
-			WinVert(3 - no_border, TEXT_ROWS - 2 + no_border, task);
+			WinVert(win_top_min - no_border, TEXT_ROWS - 2 + no_border, task);
 			last_task = task;
 			if (i & 3 == 3)
 				WinHorz(task->win_left, TEXT_COLS - 2, task);
@@ -588,7 +630,7 @@ public U0 WinTileGrid()
 
 			j = i % 4;
 			if (j < 2)		// top half of screen
-				WinVert(3 - no_border, TEXT_ROWS / 2 - 1 + no_border, task);
+				WinVert(win_top_min - no_border, TEXT_ROWS / 2 - 1 + no_border, task);
 			else			// bottom half of screen
 				WinVert(TEXT_ROWS / 2 + 1 - no_border, TEXT_ROWS - 2 + no_border, task);
 
@@ -621,7 +663,7 @@ public U0 WinMax(CTask *task = NULL)
 	CLI //TODO Multiprocessor safe
 	no_border = Bt(&task->display_flags, DISPLAYf_NO_BORDER);
 	WinHorz(1 - no_border, TEXT_COLS - 2 + no_border, task);
-	WinVert(3 - no_border, TEXT_ROWS - 2 + no_border, task);
+	WinVert(win_top_min - no_border, TEXT_ROWS - 2 + no_border, task);
 	WinToTop(task);
 	POPFD
 }

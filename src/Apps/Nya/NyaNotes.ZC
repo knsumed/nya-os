@@ -2,23 +2,6 @@
 
 #help_index "Nya/Apps"
 
-U0 NyaBigText(CDC *dc, I64 x, I64 y, I64 scale, U8 *st)
-{//Draw text with big square pixels.
-	I64 i = 0, r, c, b;
-
-	while (st[i])
-	{
-		for (r = 0; r < FONT_HEIGHT; r++)
-		{
-			b = text.font(U8 *)[FONT_HEIGHT * st[i] + r];
-			for (c = 0; c < FONT_WIDTH; c++)
-				if (Bt(&b, c))
-					GrRect(dc, x + (i * FONT_WIDTH + c) * scale, y + r * scale, scale, scale);
-		}
-		i++;
-	}
-}
-
 U0 NyaPutEsc(U8 *st)
 {//Print text into a document without DolDoc commands.
 	while (*st)

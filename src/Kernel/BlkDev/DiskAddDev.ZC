@@ -240,7 +240,7 @@ U0 BlkDevsInitAll()
 
 	if (!blkdev.ahci_hba)
 	{
-		"\nZealOS requires AHCI.\n\n"
+		"\nNya OS requires AHCI.\n\n"
 		"If in IDE compatibility mode, switch to SATA mode.\n"
 		"If running in a VM, ensure disks are organized under a SATA controller.\n\n"
 		"Rebooting in 10 seconds...\n";

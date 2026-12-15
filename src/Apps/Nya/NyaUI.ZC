@@ -39,14 +39,31 @@ Bool NyaIn(I64 px, I64 py, I64 x, I64 y, I64 w, I64 h)
 	return x <= px < x + w && y <= py < y + h;
 }
 
+U0 NyaBigText(CDC *dc, I64 x, I64 y, I64 scale, U8 *st)
+{//Draw text with big square pixels.
+	I64 i = 0, r, c, b;
+
+	while (st[i])
+	{
+		for (r = 0; r < FONT_HEIGHT; r++)
+		{
+			b = text.font(U8 *)[FONT_HEIGHT * st[i] + r];
+			for (c = 0; c < FONT_WIDTH; c++)
+				if (Bt(&b, c))
+					GrRect(dc, x + (i * FONT_WIDTH + c) * scale, y + r * scale, scale, scale);
+		}
+		i++;
+	}
+}
+
 U0 NyaAppWin(U8 *title, I64 cols, I64 rows)
 {//Make the current task a centered app window.
 	I64 l, t;
 
 	cols = ClampI64(cols, 10, TEXT_COLS - 4);
-	rows = ClampI64(rows, 6, TEXT_ROWS - 6);
+	rows = ClampI64(rows, 6, TEXT_ROWS - 8);
 	l = (TEXT_COLS - cols) / 2;
-	t = (TEXT_ROWS - rows) / 2 + 1;
+	t = MaxI64((TEXT_ROWS - rows) / 2 + 1, 5); //5: under the top bar
 	WinHorz(l, l + cols - 1);
 	WinVert(t, t + rows - 1);
 	Fs->title_src = TTS_LOCKED_CONST;
