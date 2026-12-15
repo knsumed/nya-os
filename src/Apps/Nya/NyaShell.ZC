@@ -1,0 +1,701 @@
+//Nya shell: simple commands typed in the terminal, like
+//  help, list, open notes.md, tmp install budget, calc 12*4+7
+//They are turned into ZealC calls before the compiler sees them.
+//Normal ZealC (with ( or ;) still works as before.
+
+#help_index "Nya/Shell"
+
+#define NYA_CMDS_NUM	29
+
+U8 *nya_cmds[NYA_CMDS_NUM] = {
+	"help", "list", "ls", "cd", "open", "edit", "nano", "copy", "cp", "move", "mv",
+	"delete", "rm", "mkdir", "notes", "calc", "calendar", "cal", "tmp", "wallpaper",
+	"clear", "date", "lock", "password", "install", "reboot", "exit", "about", "sudo"};
+
+U8 *nya_help_names[18] = {
+	"help", "list", "cd", "open", "edit", "copy", "move", "delete", "mkdir",
+	"notes", "calc", "calendar", "tmp", "wallpaper", "clear", "date", "lock", "password"};
+U8 *nya_help_text[18] = {
+	"help [command]       show help. Example: help tmp",
+	"list [folder]        show files (also: ls). Example: list Notes",
+	"cd <folder>          go into a folder. cd .. goes back. Example: cd Notes",
+	"open <file>          open a file with the right app. Example: open Notes/Monday.MD",
+	"edit <file>          edit a text file (also: nano). Example: edit todo.TXT",
+	"copy <from> <to>     copy a file or folder (also: cp). Example: copy a.TXT b.TXT",
+	"move <from> <to>     move or rename (also: mv). Example: move a.TXT Notes",
+	"delete <file>        delete a file or folder, asks first (also: rm). Example: delete old.TXT",
+	"mkdir <folder>       make a folder. Example: mkdir Work",
+	"notes [name]         open or create a Markdown note. Example: notes Monday",
+	"calc [math]          calculator window, or quick math. Example: calc 12*4+7",
+	"calendar [add]       calendar window (also: cal). Example: calendar add",
+	"tmp <action> <name>  package manager. Example: tmp install budget",
+	"wallpaper [name]     change wallpaper: temple, sword, plain. Example: wallpaper sword",
+	"clear                clear the terminal",
+	"date                 show date and time",
+	"lock                 lock the screen",
+	"password             set the password asked at start and by lock"};
+
+U8 *NyaLower(U8 *st)
+{//Lower case copy, MAlloced.
+	U8 *res = StrNew(st), *p = res;
+
+	while (*p)
+	{
+		if ('A' <= *p <= 'Z')
+			*p += 'a' - 'A';
+		p++;
+	}
+	return res;
+}
+
+I64 NyaLev(U8 *a, U8 *b)
+{//Edit distance, for "did you mean".
+	I64 la = StrLen(a), lb = StrLen(b), i, j, c, row[32], prev, tmp;
+
+	if (la > 30 || lb > 30)
+		return 99;
+	for (j = 0; j <= lb; j++)
+		row[j] = j;
+	for (i = 1; i <= la; i++)
+	{
+		prev = row[0];
+		row[0] = i;
+		for (j = 1; j <= lb; j++)
+		{
+			tmp = row[j];
+			c = prev;
+			if (a[i - 1] != b[j - 1])
+				c++;
+			c = MinI64(c, row[j] + 1);
+			c = MinI64(c, row[j - 1] + 1);
+			row[j] = c;
+			prev = tmp;
+		}
+	}
+	return row[lb];
+}
+
+U8 *NyaBestCmd(U8 *word)
+{
+	I64 i, d, best = 99, bi = 0;
+
+	for (i = 0; i < NYA_CMDS_NUM; i++)
+	{
+		d = NyaLev(word, nya_cmds[i]);
+		if (d < best)
+		{
+			best = d;
+			bi = i;
+		}
+	}
+	return nya_cmds[bi];
+}
+
+U0 NyaHelp(U8 *cmd=NULL)
+{
+	I64 i;
+
+	if (cmd && *cmd)
+	{
+		if (!StrICompare(cmd, "tmp"))
+		{
+			NyaTmpCmd;
+			return;
+		}
+		for (i = 0; i < 18; i++)
+			if (!StrICompare(cmd, nya_help_names[i]))
+			{
+				"$$BLUE$$%s$$FG$$\n", nya_help_text[i];
+				return;
+			}
+		"No help for '%s'. Type help to see every command.\n", cmd;
+		return;
+	}
+	"\n$$BLUE$$$$UL,1$$Nya OS commands$$UL,0$$$$FG$$   (type help <command> for an example)\n\n";
+	for (i = 0; i < 18; i++)
+		"  %s\n", nya_help_text[i];
+	"\n$$BLUE$$Keys$$FG$$\n"
+	"  Alt+Left / Alt+Right   window to left / right half\n"
+	"  Alt+Up / Alt+Down      maximize / center the window\n"
+	"  Drag a window by its title, resize it by its corner.\n"
+	"  Ctrl+C / Ctrl+V        copy / paste,   Esc closes an app\n"
+	"\nNya OS runs on ZealOS: you can also type any ZealC code, like Dir; or 1+2*3;\n\n";
+}
+
+//---------------- Lock screen ----------------
+
+U8 nya_lock_typed[64];
+I64 nya_lock_wrong = 0;
+Bool nya_lock_ask_new = FALSE;
+
+U8 *NyaPassGet()
+{//MAlloced password or NULL.
+	U8 *st;
+
+	if (FileFind("::/Home/Password.TXT") && (st = FileRead("::/Home/Password.TXT")))
+	{
+		if (*st)
+			return st;
+		Free(st);
+	}
+	return NULL;
+}
+
+U0 NyaLockDraw(CTask *task, CDC *dc)
+{
+	I64 w = task->pix_width, h = task->pix_height, i, n = StrLen(nya_lock_typed);
+	CDateStruct ds;
+	U8 tbuf[16];
+
+	dc->color = BLUE;
+	GrRect(dc, 0, 0, w, h);
+	dc->color = WHITE;
+	NyaBigText(dc, (w - 6 * 8 * 6) / 2, h / 2 - 110, 6, "NYA OS");
+	Date2Struct(&ds, Now);
+	StrPrint(tbuf, "%02d:%02d", ds.hour, ds.min);
+	dc->color = LTCYAN;
+	NyaBigText(dc, (w - 5 * 8 * 3) / 2, h / 2 - 50, 3, tbuf);
+	NyaBox(dc, w / 2 - 110, h / 2, 220, 22, BLUE, YELLOW);
+	NyaBox(dc, w / 2 - 109, h / 2 + 1, 218, 20, BLUE, YELLOW);
+	dc->color = WHITE;
+	if (n)
+		for (i = 0; i < n && i < 24; i++)
+			GrPrint(dc, w / 2 - 100 + i * FONT_WIDTH, h / 2 + 7, "*");
+	else
+	{
+		dc->color = LTGRAY;
+		if (nya_lock_ask_new)
+			GrPrint(dc, w / 2 - 100, h / 2 + 7, "New password");
+		else
+			GrPrint(dc, w / 2 - 100, h / 2 + 7, "Password");
+	}
+	NyaBtnDraw(dc, w / 2 + 116, h / 2, 72, 22, "Unlock", YELLOW, BLUE);
+	if (nya_lock_wrong)
+	{
+		dc->color = YELLOW;
+		GrPrint(dc, (w - 22 * FONT_WIDTH) / 2, h / 2 + 34, "Wrong password, again.");
+	}
+}
+
+Bool NyaLockCheck(U8 *pass)
+{
+	Bool res = !StrCompare(nya_lock_typed, pass);
+
+	if (!res)
+		nya_lock_wrong++;
+	*nya_lock_typed = 0;
+	return res;
+}
+
+public U0 NyaLock()
+{//Lock the screen until the password is typed.
+	I64  code, a1, a2, l;
+	U8	*pass = NyaPassGet;
+	CTask *task;
+
+	if (!pass)
+	{
+		"No password set. Type: password\n";
+		return;
+	}
+	SettingsPush;
+	AutoComplete;
+	DocClear;
+	WinBorder;
+	WinMax;
+	Fs->win_inhibit = WIG_TASK_DEFAULT - WIF_SELF_FOCUS;
+	LBts(&Fs->display_flags, DISPLAYf_WIN_ON_TOP);
+	*nya_lock_typed = 0;
+	nya_lock_wrong = 0;
+	nya_lock_ask_new = FALSE;
+	DocCursor;
+	Fs->draw_it = &NyaLockDraw;
+	WinToTop;
+	while (TRUE)
+	{
+		WinFocus(Fs);
+		code = MessageGet(&a1, &a2, 1 << MESSAGE_KEY_DOWN | 1 << MESSAGE_MS_L_DOWN);
+		if (code == MESSAGE_MS_L_DOWN)
+		{
+			if (NyaIn(a1, a2, Fs->pix_width / 2 + 116, Fs->pix_height / 2, 72, 22) &&
+				NyaLockCheck(pass))
+				break;
+		}
+		else
+		{
+			l = StrLen(nya_lock_typed);
+			if (a1 == '\n')
+			{
+				if (NyaLockCheck(pass))
+					break;
+			}
+			else if (a1 == CH_BACKSPACE)
+			{
+				if (l)
+					nya_lock_typed[l - 1] = 0;
+			}
+			else if (CH_SPACE <= a1 < 127 && l < 60)
+			{
+				nya_lock_typed[l] = a1;
+				nya_lock_typed[l + 1] = 0;
+			}
+		}
+	}
+	LBtr(&Fs->display_flags, DISPLAYf_WIN_ON_TOP);
+	Fs->draw_it = NULL;
+	Free(pass);
+	MessageGet(,, 1 << MESSAGE_KEY_UP);
+	SettingsPop;
+	DocClear;
+}
+
+public U0 NyaPassword()
+{//Set the password for start-up and lock.
+	U8 *p1, *p2, *old = NyaPassGet;
+
+	if (!DriveIsWritable(':'))
+	{
+		"The disk is read only. Install Nya OS first (type: install).\n";
+		Free(old);
+		return;
+	}
+	if (old)
+	{
+		p1 = StrGet("Current password: ");
+		if (StrCompare(p1, old))
+		{
+			"$$RED$$Wrong password.$$FG$$\n";
+			Free(p1);
+			Free(old);
+			return;
+		}
+		Free(p1);
+		Free(old);
+	}
+	p1 = StrGet("New password (empty = no password): ");
+	if (*p1)
+	{
+		p2 = StrGet("Type it again: ");
+		if (StrCompare(p1, p2))
+		{
+			"$$RED$$The two passwords are not the same. Nothing changed.$$FG$$\n";
+			Free(p1);
+			Free(p2);
+			return;
+		}
+		Free(p2);
+	}
+	FileWrite("::/Home/Password.TXT", p1, StrLen(p1));
+	DocClear; //Do not leave the password on screen
+	if (*p1)
+		"$$GREEN$$Password set. It is asked at start and by lock.$$FG$$\n";
+	else
+		"$$GREEN$$Password removed.$$FG$$\n";
+	Free(p1);
+}
+
+//---------------- Commands ----------------
+
+#define NYA_ARGS_MAX 8
+
+I64 NyaSplit(U8 *line, U8 **argv)
+{//Split a line into words. "quotes" keep spaces. Changes line.
+	I64 argc = 0;
+	U8 *s = line;
+
+	while (*s && argc < NYA_ARGS_MAX)
+	{
+		while (*s == ' ' || *s == '\t')
+			s++;
+		if (!*s || *s == '\n')
+			break;
+		if (*s == '"')
+		{
+			argv[argc++] = ++s;
+			while (*s && *s != '"')
+				s++;
+		}
+		else
+		{
+			argv[argc++] = s;
+			while (*s && *s != ' ' && *s != '\t' && *s != '\n')
+				s++;
+		}
+		if (*s)
+			*s++ = 0;
+	}
+	return argc;
+}
+
+U0 NyaOpen(U8 *f)
+{
+	U8 *ext;
+
+	if (!f)
+	{
+		"Which file? Example: open Notes/Monday.MD\n";
+		return;
+	}
+	if (IsDir(f))
+	{
+		Cd(f);
+		Dir;
+		return;
+	}
+	if (!FileFind(f))
+	{
+		"$$RED$$No file called '%s'.$$FG$$ Type list to see files.\n", f;
+		return;
+	}
+	ext = FileExtDot(f);
+	if (ext && (!StrICompare(ext, ".MD") || !StrICompare(ext, ".TXT")))
+	{
+		Plain(f);
+		if (!StrICompare(ext, ".MD"))
+			NyaMdPreview(f);
+	}
+	else
+		Ed(f);
+}
+
+U0 NyaDelete(U8 *f)
+{
+	if (!f)
+	{
+		"Which file? Example: delete old.TXT\n";
+		return;
+	}
+	if (!FileFind(f) && !IsDir(f))
+	{
+		"$$RED$$No file called '%s'.$$FG$$\n", f;
+		return;
+	}
+	"Delete %s ", f;
+	if (YorN)
+	{
+		if (IsDir(f))
+			DelTree(f);
+		else
+			Del(f);
+	}
+}
+
+public U0 NyaCmd(U8 *_line)
+{//Run a simple Nya command line.
+	U8	*line = StrNew(_line), *argv[NYA_ARGS_MAX], *c, buf[64], math[128];
+	I64	 argc, i;
+	F64	 v;
+	CDate cdt;
+
+	MemSet(argv, 0, sizeof(U8 *) * NYA_ARGS_MAX);
+	argc = NyaSplit(line, argv);
+	if (!argc)
+		goto nc_done;
+	c = NyaLower(argv[0]);
+	if (!StrCompare(c, "sudo"))
+	{
+		Free(c);
+		if (argc < 2)
+		{
+			"sudo: Nya OS has one user, you already can do everything.\n";
+			goto nc_done;
+		}
+		for (i = 0; i < argc - 1; i++)
+			argv[i] = argv[i + 1];
+		argv[--argc] = NULL;
+		c = NyaLower(argv[0]);
+	}
+	if (!StrCompare(c, "help") || !StrCompare(c, "man"))
+		NyaHelp(argv[1]);
+	else if (!StrCompare(c, "list") || !StrCompare(c, "ls") || !StrCompare(c, "dir"))
+	{
+		if (argc > 1 && IsDir(argv[1]))
+		{
+			StrPrint(buf, "%s/*", argv[1]);
+			Dir(buf);
+		}
+		else if (argc > 1)
+			Dir(argv[1]);
+		else
+			Dir;
+	}
+	else if (!StrCompare(c, "cd"))
+	{
+		if (argc < 2)
+			Cd("~");
+		else if (!Cd(argv[1]))
+			"$$RED$$No folder called '%s'.$$FG$$\n", argv[1];
+	}
+	else if (!StrCompare(c, "open"))
+		NyaOpen(argv[1]);
+	else if (!StrCompare(c, "edit") || !StrCompare(c, "nano"))
+	{
+		if (argc < 2)
+			"Which file? Example: edit todo.TXT\n";
+		else
+			Plain(argv[1]);
+	}
+	else if (!StrCompare(c, "copy") || !StrCompare(c, "cp"))
+	{
+		if (argc < 3)
+			"Need <from> and <to>. Example: copy a.TXT b.TXT\n";
+		else if (IsDir(argv[1]))
+			CopyTree(argv[1], argv[2]);
+		else
+			Copy(argv[1], argv[2]);
+	}
+	else if (!StrCompare(c, "move") || !StrCompare(c, "mv"))
+	{
+		if (argc < 3)
+			"Need <from> and <to>. Example: move a.TXT b.TXT\n";
+		else
+			Move(argv[1], argv[2]);
+	}
+	else if (!StrCompare(c, "delete") || !StrCompare(c, "rm") || !StrCompare(c, "del"))
+		NyaDelete(argv[1]);
+	else if (!StrCompare(c, "mkdir"))
+	{
+		if (argc < 2)
+			"Which name? Example: mkdir Work\n";
+		else
+			DirMake(argv[1]);
+	}
+	else if (!StrCompare(c, "notes") || !StrCompare(c, "note"))
+		NyaNotes(argv[1]);
+	else if (!StrCompare(c, "calc"))
+	{
+		if (argc > 1)
+		{
+			*math = 0;
+			for (i = 1; i < argc; i++)
+				if (StrLen(math) + StrLen(argv[i]) < 120)
+					CatPrint(math, "%s", argv[i]);
+			if (NyaEval(math, &v))
+			{
+				NyaNumStr(buf, v);
+				"$$GREEN$$= %s$$FG$$\n", buf;
+			}
+			else
+				"$$RED$$That math is not valid.$$FG$$ Example: calc (2+3)*4/5\n";
+		}
+		else
+			NyaLaunch("NyaCalc");
+	}
+	else if (!StrCompare(c, "calendar") || !StrCompare(c, "cal"))
+	{
+		if (argc > 1 && !StrICompare(argv[1], "add"))
+			NyaEvAsk(NyaToday());
+		else
+			NyaLaunch("NyaCalendar");
+	}
+	else if (!StrCompare(c, "tmp"))
+		NyaTmpCmd(argv[1], argv[2]);
+	else if (!StrCompare(c, "wallpaper"))
+	{
+		if (argc < 2)
+			NyaWallPick;
+		else if (StrIMatch("temple", argv[1]))
+			NyaWallSet(0);
+		else if (StrIMatch("sword", argv[1]) || StrIMatch("scale", argv[1]))
+			NyaWallSet(1);
+		else if (StrIMatch("plain", argv[1]) || StrIMatch("blue", argv[1]))
+			NyaWallSet(2);
+		else
+			"Wallpapers: temple, sword, plain. Example: wallpaper sword\n";
+	}
+	else if (!StrCompare(c, "clear") || !StrCompare(c, "cls"))
+		DocClear;
+	else if (!StrCompare(c, "date") || !StrCompare(c, "time"))
+	{
+		cdt = Now;
+		"%D  %T\n", cdt, cdt;
+	}
+	else if (!StrCompare(c, "lock"))
+		NyaLaunch("NyaLock");
+	else if (!StrCompare(c, "password") || !StrCompare(c, "passwd"))
+		NyaPassword;
+	else if (!StrCompare(c, "install"))
+		RunFile("::/Misc/OSInstall",, TRUE);
+	else if (!StrCompare(c, "reboot") || !StrCompare(c, "restart"))
+	{
+		"Restart now ";
+		if (YorN)
+			Reboot;
+	}
+	else if (!StrCompare(c, "exit") || !StrCompare(c, "quit"))
+		Exit;
+	else if (!StrCompare(c, "about") || !StrCompare(c, "version"))
+		"Nya OS %s, a fork of ZealOS (TempleOS family). Public domain.\n", NYA_VERSION;
+	else if (NyaPkgFind(c) >= 0)
+		NyaPkgRun(c);
+	else
+		"$$RED$$Unknown command '%s'.$$FG$$ Did you mean '%s'? Type help to see all.\n",
+			argv[0], NyaBestCmd(c);
+	Free(c);
+nc_done:
+	Free(line);
+}
+
+Bool NyaIsWord(U8 *s, I64 n)
+{//Lower case letters only?
+	I64 i;
+
+	if (!n)
+		return FALSE;
+	for (i = 0; i < n; i++)
+		if (!('a' <= s[i] <= 'z'))
+			return FALSE;
+	return TRUE;
+}
+
+U8 *NyaCmdFilter(U8 *st)
+{//Called for each terminal command line. Rewrites simple commands.
+	U8	*s = st, *w, word[32], *res, *p;
+	I64	 n = 0, i;
+	Bool known = FALSE;
+
+	while (*s == ' ')
+		s++;
+	w = s;
+	while ('a' <= *s <= 'z' && n < 31)
+		word[n++] = *s++;
+	word[n] = 0;
+	if (!NyaIsWord(word, n) || *s && *s != ' ' && *s != '\n')
+		return st;
+	for (i = 0; i < NYA_CMDS_NUM; i++)
+		if (!StrCompare(word, nya_cmds[i]))
+			known = TRUE;
+	if (NyaPkgFind(word) >= 0)
+		known = TRUE;
+	if (!known)
+	{//Unknown lower case word: only take it if it is not ZealC.
+		if (StrOcc(st, '(') || StrOcc(st, ';') || StrOcc(st, '=') ||
+			HashFind(word, Fs->hash_table, HTG_ALL))
+			return st;
+	}
+	res = MAlloc(StrLen(w) * 2 + 32);
+	StrCopy(res, "NyaCmd(\"");
+	p = res + StrLen(res);
+	while (*w && *w != '\n')
+	{
+		if (*w == '"' || *w == '\\')
+			*p++ = '\\';
+		*p++ = *w++;
+	}
+	*p = 0;
+	CatPrint(res, "\");");
+	Free(st);
+	return res;
+}
+
+//---------------- Windows ----------------
+
+U0 NyaWinSnap(I64 how, CTask *task=NULL)
+{//0=left half 1=right half 2=max 3=center
+	I64 cols, rows, l, t;
+
+	if (!task)
+		task = sys_focus_task;
+	if (!TaskValidate(task) || task == sys_winmgr_task)
+		return;
+	switch (how)
+	{
+		case 0:
+			WinHorz(1, TEXT_COLS / 2 - 1, task);
+			WinVert(3, TEXT_ROWS - 2, task);
+			break;
+		case 1:
+			WinHorz(TEXT_COLS / 2 + 1, TEXT_COLS - 2, task);
+			WinVert(3, TEXT_ROWS - 2, task);
+			break;
+		case 2:
+			WinMax(task);
+			break;
+		case 3:
+			cols = TEXT_COLS * 2 / 3;
+			rows = TEXT_ROWS * 2 / 3;
+			l = (TEXT_COLS - cols) / 2;
+			t = (TEXT_ROWS - rows) / 2 + 1;
+			WinHorz(l, l + cols - 1, task);
+			WinVert(t, t + rows - 1, task);
+			break;
+	}
+	WinToTop(task);
+}
+
+Bool NyaPutKey(I64 ch, I64 sc)
+{//Alt+arrows snap the focused window.
+	if (sc & SCF_ALT && !(sc & SCF_CTRL) && !(sc & SCF_SHIFT) && !ch)
+	{
+		switch (sc.u8[0])
+		{
+			case SC_CURSOR_LEFT:
+				if (sc & SCF_KEY_DESC)
+					KeyDescSet("Win /Left Half");
+				else
+					NyaWinSnap(0);
+				return TRUE;
+
+			case SC_CURSOR_RIGHT:
+				if (sc & SCF_KEY_DESC)
+					KeyDescSet("Win /Right Half");
+				else
+					NyaWinSnap(1);
+				return TRUE;
+
+			case SC_CURSOR_UP:
+				if (sc & SCF_KEY_DESC)
+					KeyDescSet("Win /Maximize");
+				else
+					NyaWinSnap(2);
+				return TRUE;
+
+			case SC_CURSOR_DOWN:
+				if (sc & SCF_KEY_DESC)
+					KeyDescSet("Win /Center");
+				else
+					NyaWinSnap(3);
+				return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+Bool NyaPutS(U8 *)
+{
+	return FALSE;
+}
+
+//---------------- Top bar ----------------
+
+U0 NyaBarAction(I64 i)
+{//Called by the window manager when a top bar item is clicked.
+	switch (i)
+	{
+		case 0: User;							break;
+		case 1: NyaLaunch("NyaNotes");			break;
+		case 2: NyaLaunch("NyaCalc");			break;
+		case 3: NyaLaunch("NyaCalendar");		break;
+		case 4: NyaLaunch("NyaPackages");		break;
+		case 5: User("NyaWallPick;Exit;\n");	break;
+		case 6: User("NyaHelp;\n");				break;
+		case NYA_BAR_LOCK:
+			if (FileFind("::/Home/Password.TXT"))
+				NyaLaunch("NyaLock");
+			else
+				User("\"No password yet. Set one first:\\n\";NyaPassword;\n");
+			break;
+	}
+}
+
+U0 NyaWelcome()
+{//Printed in each new terminal.
+	"$$BLUE$$Nya OS %s$$FG$$  type $$GREEN$$help$$FG$$ to see every command, like "
+	"$$GREEN$$list$$FG$$, $$GREEN$$notes$$FG$$, $$GREEN$$tmp install budget$$FG$$\n", NYA_VERSION;
+}
+
+U0 NyaShellInit()
+{
+	fp_cmd_line_filter = &NyaCmdFilter;
+	KeyDevAdd(&NyaPutKey, &NyaPutS, 0x10000000, TRUE);
+}

@@ -1,0 +1,79 @@
+name: Build Nya OS ISO
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'website/**'
+      - '**/LICENSE'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get -y update
+          sudo apt-get -y install build-essential curl xorriso qemu-system-x86 qemu-utils imagemagick socat
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build ISOs
+        timeout-minutes: 20
+        run: |
+          cd build
+          ./build-iso.sh --headless
+
+      - name: ISO check
+        run: |
+          ls -la build/*.iso
+          test -n "$(ls build/Nya-OS-*.iso)"
+
+      - name: Boot test with screenshots
+        timeout-minutes: 10
+        run: build/test/boot-test.sh build/Nya-OS-[0-9]*.iso shots
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots/*.png
+          if-no-files-found: ignore
+
+      - name: Move the latest tag
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        run: |
+          git tag -f latest
+          git push -f origin latest
+
+      - name: Publish release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Nya OS (latest build)
+          make_latest: true
+          body: |
+            Nya OS, built from ${{ github.sha }}.
+            Download **Nya-OS-*.iso** (not the BIOS one) and copy it to your Ventoy USB stick,
+            or write it to a USB stick or CD. It boots on 64-bit PCs, BIOS and UEFI.
+            Nya-OS-BIOS-*.iso is the old-style BIOS-only CD image.
+          files: |
+            build/Nya-OS-*.iso
+            shots/*.png

@@ -1,51 +1,57 @@
 # Nya OS
 
-Un système léger, simple et fait pour travailler, avec le look de TempleOS
-(blanc, bleu, cyan, jaune, doubles cadres). Basé sur Debian 13, 64 bits,
-démarre en BIOS et UEFI, prêt pour Ventoy.
+Nya OS is a small 64-bit operating system based on **ZealOS**, a modern fork of
+**TempleOS**. It is not Linux and not Debian: the kernel, the compiler and every
+app are written in ZealC (HolyC).
 
-## Télécharger
+Nya OS adds what you need to work on top of ZealOS:
 
-L'ISO est dans les [Releases](https://github.com/knsumed/nya-os/releases/latest).
-Copie-la sur une clé Ventoy, démarre dessus, puis choisis **Try** (essayer
-sans rien écrire sur le PC) ou **Install** (installer sur le disque).
-Session d'essai : utilisateur `nya`, mot de passe `live`.
+| Feature | How to use it |
+| --- | --- |
+| White and blue desktop with a top bar | Click an app in the top bar |
+| Wallpapers: Temple, Sword and scales, Plain | `wallpaper sword` or top bar > Wallpaper |
+| Notes in Markdown with a preview | `notes Monday` |
+| Calculator | `calc` (window) or `calc 12*4+7` (quick math) |
+| Calendar: day, week and month views, reminders 15 min before | `calendar`, `calendar add` |
+| `tmp`, a simple package manager (official repository only) | `tmp search`, `tmp install budget` |
+| Simple terminal commands with examples | `help`, `list`, `open`, `copy`, `move`, `delete`, `mkdir`, `cd` |
+| Window snapping | Alt+Left, Alt+Right, Alt+Up (maximize), Alt+Down (center) |
+| Screen lock and start-up password | `password`, then `lock` |
+| Installer | answer Yes at start, or type `install` |
 
-## Ce qu'il y a dedans
+New windows open centered. Drag a window by its title and resize it by its corner.
+ZealC still works in the terminal, so `Dir;` or `1+2*3;` work too.
 
-| Dans la barre | Programme |
-|---|---|
-| Terminal | xfce4-terminal + commandes simples : `help`, `list`, `copy`, `move`, `delete`, `open` |
-| Notes | `nya-notes` : Markdown avec aperçu, dans `~/Notes` |
-| Calc | Galculator |
-| Web | Firefox ESR |
-| Calendar | `nya-calendar` : jour, semaine, mois, rappels à l'écran |
-| Docs / Sheets | AbiWord / Gnumeric (`tmp install libreoffice` pour la suite complète) |
-| Archive | Xarchiver + zip/unzip |
-| Player | Parole |
-| Packages | `nya-packages`, ou `tmp install <nom>` dans le terminal |
+## Download
 
-Wi-Fi (NetworkManager), Bluetooth (Blueman), son (PipeWire), mises à jour
-automatiques, installeur Calamares. Fond d'écran : `wallpaper image.jpg`
-ou clic droit sur le bureau.
+Get the ISO from [Releases](https://github.com/knsumed/nya-os/releases/latest).
 
-## Construire l'ISO
+* **Nya-OS-<date>.iso**: boots on 64-bit PCs, BIOS and UEFI. Copy it to a
+  [Ventoy](https://www.ventoy.net) USB stick, or write it to a USB stick or CD.
+* Nya-OS-BIOS-<date>.iso: old-style BIOS-only CD image.
 
-Sur un PC Linux (Debian, Ubuntu…), avec internet et 15 Go libres :
+Needs a 64-bit CPU and at least 512 MB of RAM. The whole ISO is a few MB.
+
+## What Nya OS cannot do
+
+Nya OS is a TempleOS-family system, so it has **no Wi-Fi, no Bluetooth, no
+modern web browser and no USB storage drivers**. The disk must be SATA (AHCI) or IDE.
+ZIP files are not supported yet.
+
+## Build
+
+The ISO is built by GitHub Actions on every push to `main`
+(see `.github/workflows/build.yml`). To build it yourself on Linux with KVM:
 
 ```sh
-git clone https://github.com/knsumed/nya-os
-cd nya-os
-sudo ./build.sh
+cd build
+./build-iso.sh
 ```
 
-L'ISO arrive dans `out/` avec son fichier `.sha256`.
+The Linux (Debian) version of Nya OS that came before is kept in the
+`linux-edition` branch.
 
-## Où est quoi
+## Licence
 
-- `auto/config` : options de construction (live-build)
-- `config/package-lists/` : la liste des programmes
-- `config/includes.chroot/` : fichiers copiés dans le système (thème, réglages, outils Nya)
-- `config/hooks/normal/` : réglages faits pendant la construction
-- `tools/` : génèrent le thème des fenêtres et la barre du haut
-- `website/` : le site
+ZealOS and Nya OS code are public domain, except `zealbooter` (BSD 2-clause).
+See `ZEALOS-README.md` and `LICENSE`.

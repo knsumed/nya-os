@@ -1,0 +1,277 @@
+//tmp: the Nya OS package manager.
+//The official repository is on the Nya OS disk (::/Apps).
+//Installing a package copies it into ~/Packages/<name>.
+//Then you start it by typing its name.
+
+#help_index "Nya/Packages"
+
+#define NYA_PKGS_NUM	12
+
+U8 *nya_pkg_name[NYA_PKGS_NUM] = {
+	"budget", "psalmody", "logic", "span", "strut", "grmodels",
+	"vocabulary", "keepaway", "titanium", "tothefront", "xcaliber", "palettes"};
+U8 *nya_pkg_src[NYA_PKGS_NUM] = {
+	"::/Apps/Budget", "::/Apps/Psalmody", "::/Apps/Logic", "::/Apps/Span",
+	"::/Apps/Strut", "::/Apps/GrModels", "::/Apps/Vocabulary", "::/Apps/KeepAway",
+	"::/Apps/Titanium", "::/Apps/ToTheFront", "::/Apps/X-Caliber", "::/Home/PaletteEditor"};
+U8 *nya_pkg_desc[NYA_PKGS_NUM] = {
+	"Home budget and bank accounts",
+	"Music composer and jukebox",
+	"Logic gate simulator",
+	"Bridge building with physics",
+	"Strut and spring physics toy",
+	"3D model generator",
+	"Vocabulary quiz",
+	"Game: keep the ball away",
+	"Game: space flight",
+	"Game: war strategy",
+	"Game: space shooter",
+	"Edit the screen colors"};
+
+I64 NyaPkgFind(U8 *name)
+{
+	I64 i;
+
+	if (!name)
+		return -1;
+	for (i = 0; i < NYA_PKGS_NUM; i++)
+		if (!StrICompare(name, nya_pkg_name[i]))
+			return i;
+	return -1;
+}
+
+U8 *NyaPkgDir(I64 i)
+{//MAlloced install dir.
+	return MStrPrint("~/Packages/%s", nya_pkg_name[i]);
+}
+
+public Bool NyaPkgInstalled(I64 i)
+{
+	U8	*st;
+	Bool res;
+
+	if (!(0 <= i < NYA_PKGS_NUM))
+		return FALSE;
+	st = MStrPrint("~/Packages/%s/Run.ZC", nya_pkg_name[i]);
+	res = FileFind(st);
+	Free(st);
+	return res;
+}
+
+Bool NyaPkgWritable()
+{
+	if (!DriveIsWritable('~'))
+	{
+		"$$RED$$tmp: this disk is read only. Install Nya OS first (type: install).$$FG$$\n";
+		return FALSE;
+	}
+	return TRUE;
+}
+
+public Bool NyaPkgInstall(U8 *name)
+{
+	I64 i = NyaPkgFind(name);
+	U8 *dir;
+
+	if (i < 0)
+	{
+		"$$RED$$tmp: no package called '%s'.$$FG$$ Type: tmp search\n", name;
+		return FALSE;
+	}
+	if (NyaPkgInstalled(i))
+	{
+		"%s is already installed. Start it by typing: %s\n", nya_pkg_name[i], nya_pkg_name[i];
+		return TRUE;
+	}
+	if (!NyaPkgWritable)
+		return FALSE;
+	if (!IsDir("~/Packages"))
+		DirMake("~/Packages");
+	dir = NyaPkgDir(i);
+	"Installing %s from the official repository...\n", nya_pkg_name[i];
+	Silent;
+	CopyTree(nya_pkg_src[i], dir);
+	Silent(OFF);
+	Free(dir);
+	if (NyaPkgInstalled(i))
+	{
+		"$$GREEN$$%s installed.$$FG$$ Start it by typing: %s\n", nya_pkg_name[i], nya_pkg_name[i];
+		return TRUE;
+	}
+	"$$RED$$tmp: install of %s failed.$$FG$$\n", nya_pkg_name[i];
+	return FALSE;
+}
+
+public Bool NyaPkgRemove(U8 *name)
+{
+	I64 i = NyaPkgFind(name);
+	U8 *dir;
+
+	if (i < 0 || !NyaPkgInstalled(i))
+	{
+		"tmp: '%s' is not installed. Type: tmp list\n", name;
+		return FALSE;
+	}
+	if (!NyaPkgWritable)
+		return FALSE;
+	dir = NyaPkgDir(i);
+	Silent;
+	DelTree(dir);
+	Silent(OFF);
+	Free(dir);
+	"$$GREEN$$%s removed.$$FG$$\n", nya_pkg_name[i];
+	return TRUE;
+}
+
+public U0 NyaPkgRun(U8 *name)
+{//Start an installed package.
+	I64 i = NyaPkgFind(name);
+	U8 *st;
+
+	if (i < 0 || !NyaPkgInstalled(i))
+	{
+		"'%s' is not installed. Install it with: tmp install %s\n", name, name;
+		return;
+	}
+	st = MStrPrint("Cd(\"~/Packages/%s\");#include \"Run\";", nya_pkg_name[i]);
+	NyaLaunch(st);
+	Free(st);
+}
+
+public U0 NyaPkgList(U8 *filter=NULL, Bool only_installed=FALSE)
+{
+	I64 i, n = 0;
+
+	for (i = 0; i < NYA_PKGS_NUM; i++)
+		if ((!filter || StrIMatch(filter, nya_pkg_name[i]) || StrIMatch(filter, nya_pkg_desc[i])) &&
+			(!only_installed || NyaPkgInstalled(i)))
+		{
+			if (NyaPkgInstalled(i))
+				"$$GREEN$$[installed]$$FG$$ ";
+			else
+				"            ";
+			"$$BLUE$$%-12s$$FG$$ %s\n", nya_pkg_name[i], nya_pkg_desc[i];
+			n++;
+		}
+	if (!n)
+	{
+		if (only_installed)
+			"No packages installed yet. Type: tmp search\n";
+		else
+			"Nothing found.\n";
+	}
+}
+
+public U0 NyaTmpCmd(U8 *cmd=NULL, U8 *name=NULL)
+{//Package manager.  NyaTmpCmd("install", "budget"); or type: tmp install budget
+	if (!cmd || !*cmd || !StrICompare(cmd, "help"))
+	{
+		"$$BLUE$$tmp$$FG$$ - the Nya OS package manager\n"
+		"  tmp search [word]     list packages in the official repository\n"
+		"  tmp install <name>    install a package     Example: tmp install budget\n"
+		"  tmp remove <name>     remove a package      Example: tmp remove budget\n"
+		"  tmp list              show installed packages\n"
+		"  tmp update            check for updates\n"
+		"Then start a package by typing its name, like: budget\n"
+		"(sudo tmp ... works too)\n";
+	}
+	else if (!StrICompare(cmd, "install") || !StrICompare(cmd, "add") || !StrICompare(cmd, "i"))
+	{
+		if (!name)
+			"Which package? Example: tmp install budget\n";
+		else
+			NyaPkgInstall(name);
+	}
+	else if (!StrICompare(cmd, "remove") || !StrICompare(cmd, "uninstall") || !StrICompare(cmd, "rm"))
+	{
+		if (!name)
+			"Which package? Example: tmp remove budget\n";
+		else
+			NyaPkgRemove(name);
+	}
+	else if (!StrICompare(cmd, "search") || !StrICompare(cmd, "find"))
+		NyaPkgList(name);
+	else if (!StrICompare(cmd, "list"))
+		NyaPkgList(NULL, TRUE);
+	else if (!StrICompare(cmd, "update") || !StrICompare(cmd, "upgrade"))
+		"$$GREEN$$Everything is up to date.$$FG$$ Packages come with your Nya OS disk.\n";
+	else if (!StrICompare(cmd, "run"))
+		NyaPkgRun(name);
+	else
+		"tmp: unknown action '%s'. Type: tmp help\n", cmd;
+}
+
+//---------------- Packages window ----------------
+
+I64 nya_pkg_msg_i = -1;
+
+U0 NyaPkgDraw(CTask *task, CDC *dc)
+{
+	I64 w = task->pix_width, i, y, inst;
+
+	dc->color = WHITE;
+	GrRect(dc, 0, 0, w, task->pix_height);
+	dc->color = BLUE;
+	GrPrint(dc, 8, 8, "Official repository");
+	GrPrint(dc, 9, 8, "Official repository");
+	dc->color = DKGRAY;
+	GrPrint(dc, 8, 20, "Same as typing: tmp install <name>");
+	for (i = 0; i < NYA_PKGS_NUM; i++)
+	{
+		y = 36 + i * 26;
+		dc->color = LTGRAY;
+		GrLine(dc, 8, y + 24, w - 8, y + 24);
+		dc->color = BLACK;
+		GrPrint(dc, 12, y + 4, "%s", nya_pkg_name[i]);
+		GrPrint(dc, 13, y + 4, "%s", nya_pkg_name[i]);
+		dc->color = DKGRAY;
+		GrPrint(dc, 12, y + 14, "%s", nya_pkg_desc[i]);
+		inst = NyaPkgInstalled(i);
+		if (inst)
+		{
+			NyaBtnDraw(dc, w - 152, y + 3, 64, 18, "Open", BLUE, WHITE);
+			NyaBtnDraw(dc, w - 80, y + 3, 72, 18, "Remove", WHITE, BLUE);
+		}
+		else
+			NyaBtnDraw(dc, w - 80, y + 3, 72, 18, "Install", BLUE, WHITE);
+	}
+}
+
+public U0 NyaPackages()
+{//Packages window.
+	I64 code, a1, a2, i, y, w;
+
+	NyaAppStart("Packages", 70, 46, &NyaPkgDraw);
+	while (TRUE)
+	{
+		code = MessageGet(&a1, &a2, 1 << MESSAGE_KEY_DOWN | 1 << MESSAGE_MS_L_DOWN);
+		if (code == MESSAGE_KEY_DOWN)
+		{
+			if (a1 == CH_ESC || a1 == CH_SHIFT_ESC)
+				break;
+		}
+		else
+		{
+			w = Fs->pix_width;
+			for (i = 0; i < NYA_PKGS_NUM; i++)
+			{
+				y = 36 + i * 26;
+				if (NyaPkgInstalled(i))
+				{
+					if (NyaIn(a1, a2, w - 152, y + 3, 64, 18))
+						NyaPkgRun(nya_pkg_name[i]);
+					else if (NyaIn(a1, a2, w - 80, y + 3, 72, 18))
+						NyaPkgRemove(nya_pkg_name[i]);
+				}
+				else if (NyaIn(a1, a2, w - 80, y + 3, 72, 18))
+				{
+					if (DriveIsWritable('~'))
+						NyaPkgInstall(nya_pkg_name[i]);
+					else
+						PopUpOk("This disk is read only.\nInstall Nya OS first (type: install).");
+				}
+			}
+		}
+	}
+	NyaAppEnd;
+}

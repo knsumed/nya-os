@@ -1,0 +1,638 @@
+//Nya Calendar: day, week and month views, events and reminders.
+//Events are saved in ~/Calendar.TXT, one per line:
+//  2026-12-15 10:00 Team sync
+//  2026-12-24 - Day off          ('-' means all day)
+
+#help_index "Nya/Apps"
+
+#define NYA_EV_MAX		256
+#define NYA_EV_LEN		56
+#define NYA_REMIND_MINS	15
+
+class CNyaEvent
+{
+	I64  date, mins; //mins=-1 for all day
+	Bool notified;
+	U8   text[NYA_EV_LEN];
+};
+
+CNyaEvent	nya_ev[NYA_EV_MAX];
+I64			nya_ev_num = 0;
+I64			nya_cal_view = 0; //0=Month 1=Week 2=Day
+I64			nya_cal_sel = 0;
+U8		   *nya_mon_full[13] = {"", "January", "February", "March", "April", "May", "June",
+								"July", "August", "September", "October", "November", "December"};
+U8		   *nya_cal_btns[5] = {"<", ">", "Day", "Week", "Month"};
+
+I64 NyaToday()
+{
+	CDate cdt = Now;
+
+	return cdt.date;
+}
+
+I64 NyaNowMins()
+{
+	CDateStruct ds;
+
+	Date2Struct(&ds, Now);
+	return ds.hour * 60 + ds.min;
+}
+
+I64 NyaDate(I64 y, I64 m, I64 d)
+{//Day number from year, month (1-12), day.
+	CDateStruct ds;
+	CDate		cdt;
+
+	MemSet(&ds, 0, sizeof(CDateStruct));
+	ds.year = y;
+	ds.mon = m;
+	ds.day_of_mon = d;
+	cdt = Struct2Date(&ds);
+	return cdt.date;
+}
+
+U0 NyaDateSplit(I64 date, I64 *_y, I64 *_m, I64 *_d)
+{
+	CDateStruct ds;
+	CDate		cdt = 0;
+
+	cdt.date = date;
+	Date2Struct(&ds, cdt);
+	*_y = ds.year;
+	*_m = ds.mon;
+	*_d = ds.day_of_mon;
+}
+
+I64 NyaMonCol(I64 date)
+{//Column with Monday first.
+	return (DayOfWeek(date) + 6) % 7;
+}
+
+I64 NyaNum(U8 **_s, I64 digits)
+{//Read a fixed number of digits. -1 on error.
+	I64 r = 0, i;
+	U8 *s = *_s;
+
+	for (i = 0; i < digits; i++)
+	{
+		if (!('0' <= s[i] <= '9'))
+			return -1;
+		r = r * 10 + s[i] - '0';
+	}
+	*_s = s + digits;
+	return r;
+}
+
+Bool NyaEvParse(U8 *line, CNyaEvent *e)
+{
+	I64 y, m, d, hh, mm;
+	U8 *s = line;
+
+	if ((y = NyaNum(&s, 4)) < 0 || *s++ != '-')
+		return FALSE;
+	if ((m = NyaNum(&s, 2)) < 1 || *s++ != '-')
+		return FALSE;
+	if ((d = NyaNum(&s, 2)) < 1 || *s++ != ' ')
+		return FALSE;
+	e->date = NyaDate(y, m, d);
+	if (*s == '-')
+	{
+		e->mins = -1;
+		s++;
+	}
+	else
+	{
+		if ((hh = NyaNum(&s, 2)) < 0 || *s++ != ':')
+			return FALSE;
+		if ((mm = NyaNum(&s, 2)) < 0)
+			return FALSE;
+		e->mins = hh * 60 + mm;
+	}
+	while (*s == ' ')
+		s++;
+	StrNCopy(e->text, s, NYA_EV_LEN - 1);
+	e->notified = FALSE;
+	return TRUE;
+}
+
+public U0 NyaCalLoad()
+{
+	U8 *buf, *s, *e;
+
+	nya_ev_num = 0;
+	if (!FileFind("~/Calendar.TXT") || !(buf = FileRead("~/Calendar.TXT")))
+		return;
+	s = buf;
+	while (*s && nya_ev_num < NYA_EV_MAX)
+	{
+		e = s;
+		while (*e && *e != '\n')
+			e++;
+		if (e > s && e[-1] == '\r')
+			e[-1] = 0;
+		if (*e)
+			*e++ = 0;
+		if (NyaEvParse(s, &nya_ev[nya_ev_num]))
+			nya_ev_num++;
+		s = e;
+	}
+	Free(buf);
+}
+
+U0 NyaCalSave()
+{
+	I64 i, y, m, d;
+	U8 *buf = CAlloc(NYA_EV_MAX * (NYA_EV_LEN + 24) + 1);
+
+	for (i = 0; i < nya_ev_num; i++)
+	{
+		NyaDateSplit(nya_ev[i].date, &y, &m, &d);
+		if (nya_ev[i].mins < 0)
+			CatPrint(buf, "%04d-%02d-%02d - %s\n", y, m, d, nya_ev[i].text);
+		else
+			CatPrint(buf, "%04d-%02d-%02d %02d:%02d %s\n", y, m, d,
+						nya_ev[i].mins / 60, nya_ev[i].mins % 60, nya_ev[i].text);
+	}
+	try
+	{
+		FileWrite("~/Calendar.TXT", buf, StrLen(buf));
+	}
+	catch
+	{
+		Fs->catch_except = TRUE;
+	}
+	Free(buf);
+}
+
+U0 NyaEvSort()
+{//Simple insertion sort by date and time.
+	I64			i, j;
+	CNyaEvent	tmp;
+
+	for (i = 1; i < nya_ev_num; i++)
+	{
+		j = i;
+		while (j > 0 && (nya_ev[j - 1].date > nya_ev[j].date ||
+				nya_ev[j - 1].date == nya_ev[j].date && nya_ev[j - 1].mins > nya_ev[j].mins))
+		{
+			MemCopy(&tmp, &nya_ev[j], sizeof(CNyaEvent));
+			MemCopy(&nya_ev[j], &nya_ev[j - 1], sizeof(CNyaEvent));
+			MemCopy(&nya_ev[j - 1], &tmp, sizeof(CNyaEvent));
+			j--;
+		}
+	}
+}
+
+public Bool NyaEvAdd(I64 date, I64 mins, U8 *text)
+{//Add an event. mins=-1 for all day.
+	CNyaEvent *e;
+
+	if (nya_ev_num >= NYA_EV_MAX || !text || !*text)
+		return FALSE;
+	e = &nya_ev[nya_ev_num++];
+	e->date = date;
+	e->mins = mins;
+	e->notified = FALSE;
+	StrNCopy(e->text, text, NYA_EV_LEN - 1);
+	NyaEvSort;
+	NyaCalSave;
+	return TRUE;
+}
+
+U0 NyaEvDel(I64 i)
+{
+	if (0 <= i < nya_ev_num)
+	{
+		MemCopy(&nya_ev[i], &nya_ev[i + 1], (nya_ev_num - i - 1) * sizeof(CNyaEvent));
+		nya_ev_num--;
+		NyaCalSave;
+	}
+}
+
+I64 NyaParseTime(U8 *st)
+{//"10:30" or "9:05" or "14" -> minutes. -1 = all day, -2 = error
+	I64 h = 0, m = 0;
+
+	while (*st == ' ')
+		st++;
+	if (!*st || *st == '-')
+		return -1;
+	if (!('0' <= *st <= '9'))
+		return -2;
+	while ('0' <= *st <= '9')
+		h = h * 10 + *st++ - '0';
+	if (*st == ':' || *st == 'h' || *st == '.')
+	{
+		st++;
+		while ('0' <= *st <= '9')
+			m = m * 10 + *st++ - '0';
+	}
+	if (h > 23 || m > 59)
+		return -2;
+	return h * 60 + m;
+}
+
+U0 NyaEvAsk(I64 date)
+{//Ask for a new event on a date.
+	I64 y, m, d, mins;
+	U8 *st, *what, hdr[160];
+
+	NyaDateSplit(date, &y, &m, &d);
+	StrPrint(hdr, "New event on %s %d %s %d\nTime (like 10:30), empty for all day: ",
+				nya_dow[DayOfWeek(date)], d, nya_mon[m], y);
+	st = PopUpGetStr(hdr);
+	mins = NyaParseTime(st);
+	Free(st);
+	if (mins == -2)
+	{
+		PopUpOk("That time is not valid. Use HH:MM, like 09:30.");
+		return;
+	}
+	what = PopUpGetStr("What is it? ");
+	if (*what)
+		NyaEvAdd(date, mins, what);
+	Free(what);
+}
+
+U0 NyaEvLabel(U8 *buf, CNyaEvent *e)
+{
+	if (e->mins < 0)
+		StrPrint(buf, "all day  %s", e->text);
+	else
+		StrPrint(buf, "%02d:%02d    %s", e->mins / 60, e->mins % 60, e->text);
+}
+
+//---------------- Drawing ----------------
+
+U0 NyaCalBtnBox(CTask *task, I64 i, I64 *_x, I64 *_w)
+{//Header buttons: < > Day Week Month
+	I64 w = task->pix_width;
+
+	switch (i)
+	{
+		case 0: *_x = 8;	*_w = 24;	break;
+		case 1: *_x = 36;	*_w = 24;	break;
+		case 2: *_x = w - 3 * 56 - 8;	*_w = 52;	break;
+		case 3: *_x = w - 2 * 56 - 8;	*_w = 52;	break;
+		case 4: *_x = w - 56 - 8;		*_w = 52;	break;
+	}
+}
+
+U0 NyaCalHeader(CTask *task, CDC *dc)
+{
+	I64 i, x, bw, y, m, d, fill, fg;
+	U8  title[48];
+
+	for (i = 0; i < 5; i++)
+	{
+		NyaCalBtnBox(task, i, &x, &bw);
+		if (i >= 2 && i - 2 == 2 - nya_cal_view)
+		{
+			fill = BLUE;
+			fg = WHITE;
+		}
+		else
+		{
+			fill = WHITE;
+			fg = BLUE;
+		}
+		NyaBtnDraw(dc, x, 8, bw, 18, nya_cal_btns[i], fill, fg);
+	}
+	NyaDateSplit(nya_cal_sel, &y, &m, &d);
+	if (nya_cal_view == 2)
+		StrPrint(title, "%s %d %s %d", nya_dow[DayOfWeek(nya_cal_sel)], d, nya_mon_full[m], y);
+	else
+		StrPrint(title, "%s %d", nya_mon_full[m], y);
+	dc->color = BLUE;
+	GrPrint(dc, 72, 13, "%s", title);
+	GrPrint(dc, 73, 13, "%s", title);
+	dc->color = DKGRAY;
+	GrPrint(dc, 8, task->pix_height - 12, "N: new event   Arrows: move   D/W/M: view   Esc: close");
+}
+
+U0 NyaCalMonth(CTask *task, CDC *dc)
+{
+	I64 w = task->pix_width, h = task->pix_height, cw, ch, first, start, day, r, c, i, n,
+		y, m, d, sy, sm, sd, today = NyaToday(), fill, top = 52;
+	U8  buf[NYA_EV_LEN + 16];
+
+	cw = (w - 16) / 7;
+	ch = (h - top - 22) / 6;
+	for (c = 0; c < 7; c++)
+	{
+		dc->color = DKGRAY;
+		GrPrint(dc, 8 + c * cw + (cw - 3 * FONT_WIDTH) / 2, 36, "%s", nya_dow[(c + 1) % 7]);
+	}
+	NyaDateSplit(nya_cal_sel, &sy, &sm, &sd);
+	first = NyaDate(sy, sm, 1);
+	start = first - NyaMonCol(first);
+	for (r = 0; r < 6; r++)
+		for (c = 0; c < 7; c++)
+		{
+			day = start + r * 7 + c;
+			NyaDateSplit(day, &y, &m, &d);
+			if (day == today)
+				fill = YELLOW;
+			else if (m != sm)
+				fill = LTGRAY;
+			else
+				fill = WHITE;
+			NyaBox(dc, 8 + c * cw, top + r * ch, cw - 2, ch - 2, fill, LTGRAY);
+			if (day == nya_cal_sel)
+			{
+				NyaBox(dc, 8 + c * cw, top + r * ch, cw - 2, ch - 2, fill, BLUE);
+				NyaBox(dc, 9 + c * cw, top + r * ch + 1, cw - 4, ch - 4, fill, BLUE);
+			}
+			if (m == sm)
+				dc->color = BLACK;
+			else
+				dc->color = DKGRAY;
+			GrPrint(dc, 12 + c * cw, top + r * ch + 4, "%d", d);
+			n = 0;
+			for (i = 0; i < nya_ev_num; i++)
+				if (nya_ev[i].date == day)
+				{
+					if (top + r * ch + 16 + n * 10 < top + (r + 1) * ch - 10)
+					{
+						StrNCopy(buf, nya_ev[i].text, (cw - 8) / FONT_WIDTH);
+						dc->color = BLUE;
+						GrPrint(dc, 12 + c * cw, top + r * ch + 16 + n * 10, "%s", buf);
+					}
+					n++;
+				}
+		}
+}
+
+U0 NyaCalList(CTask *task, CDC *dc)
+{//Week or day view.
+	I64 w = task->pix_width, i, j, k, day, y = 40, mm, d1, d2, yy, m, d, found;
+	U8  buf[NYA_EV_LEN + 32];
+
+	if (nya_cal_view == 1)
+	{
+		d1 = nya_cal_sel - NyaMonCol(nya_cal_sel);
+		d2 = d1 + 6;
+	}
+	else
+	{
+		d1 = nya_cal_sel;
+		d2 = nya_cal_sel;
+	}
+	for (day = d1; day <= d2; day++)
+	{
+		NyaDateSplit(day, &yy, &m, &d);
+		if (nya_cal_view == 1)
+		{
+			if (day == nya_cal_sel)
+				NyaBox(dc, 8, y - 2, w - 16, 12, YELLOW, YELLOW);
+			dc->color = BLUE;
+			GrPrint(dc, 12, y, "%s %d %s", nya_dow[DayOfWeek(day)], d, nya_mon[m]);
+			y += 14;
+			found = FALSE;
+			for (i = 0; i < nya_ev_num; i++)
+				if (nya_ev[i].date == day)
+				{
+					NyaEvLabel(buf, &nya_ev[i]);
+					dc->color = BLACK;
+					GrPrint(dc, 36, y, "%s", buf);
+					y += 11;
+					found = TRUE;
+				}
+			if (!found)
+			{
+				dc->color = LTGRAY;
+				GrPrint(dc, 36, y, "-");
+				y += 11;
+			}
+			y += 6;
+		}
+		else
+		{
+			k = 0;
+			for (i = 0; i < nya_ev_num; i++)
+				if (nya_ev[i].date == day && nya_ev[i].mins < 0)
+				{
+					NyaBox(dc, 8, y - 2, w - 16, 13, LTCYAN, LTCYAN);
+					dc->color = BLUE;
+					GrPrint(dc, 12, y, "all day   %s", nya_ev[i].text);
+					y += 15;
+				}
+			for (j = 7; j <= 20; j++)
+			{
+				dc->color = LTGRAY;
+				GrLine(dc, 8, y - 3, w - 8, y - 3);
+				dc->color = DKGRAY;
+				GrPrint(dc, 12, y, "%02d:00", j);
+				mm = 0;
+				for (i = 0; i < nya_ev_num; i++)
+					if (nya_ev[i].date == day && nya_ev[i].mins >= 0 &&
+						(nya_ev[i].mins / 60 == j || j == 7 && nya_ev[i].mins < 7 * 60 ||
+						j == 20 && nya_ev[i].mins >= 21 * 60))
+					{
+						StrPrint(buf, "%02d:%02d %s", nya_ev[i].mins / 60, nya_ev[i].mins % 60, nya_ev[i].text);
+						dc->color = BLUE;
+						GrPrint(dc, 72 + mm * 8, y, "%s", buf);
+						mm += StrLen(buf) + 3;
+					}
+				y += 18;
+			}
+			dc->color = DKGRAY;
+			GrPrint(dc, 12, y + 4, "Click an event's hour to delete it.");
+		}
+	}
+}
+
+U0 NyaCalDraw(CTask *task, CDC *dc)
+{
+	dc->color = WHITE;
+	GrRect(dc, 0, 0, task->pix_width, task->pix_height);
+	NyaCalHeader(task, dc);
+	if (nya_cal_view == 0)
+		NyaCalMonth(task, dc);
+	else
+		NyaCalList(task, dc);
+}
+
+//---------------- Input ----------------
+
+U0 NyaCalMoveMonth(I64 delta)
+{
+	I64 y, m, d, last;
+
+	NyaDateSplit(nya_cal_sel, &y, &m, &d);
+	m += delta;
+	while (m < 1)
+	{
+		m += 12;
+		y--;
+	}
+	while (m > 12)
+	{
+		m -= 12;
+		y++;
+	}
+	last = LastDayOfMon(NyaDate(y, m, 1));
+	nya_cal_sel = MinI64(NyaDate(y, m, d), last);
+}
+
+U0 NyaCalClick(CTask *task, I64 x, I64 y)
+{
+	I64 i, bx, bw, cw, ch, r, c, sy, sm, sd, first, day, hour, top = 52, list[16], n;
+	U8  buf[NYA_EV_LEN + 32];
+
+	for (i = 0; i < 5; i++)
+	{
+		NyaCalBtnBox(task, i, &bx, &bw);
+		if (NyaIn(x, y, bx, 8, bw, 18))
+		{
+			switch (i)
+			{
+				case 0:
+					if (nya_cal_view == 0)
+						NyaCalMoveMonth(-1);
+					else if (nya_cal_view == 1)
+						nya_cal_sel -= 7;
+					else
+						nya_cal_sel--;
+					break;
+				case 1:
+					if (nya_cal_view == 0)
+						NyaCalMoveMonth(1);
+					else if (nya_cal_view == 1)
+						nya_cal_sel += 7;
+					else
+						nya_cal_sel++;
+					break;
+				case 2: nya_cal_view = 2; break;
+				case 3: nya_cal_view = 1; break;
+				case 4: nya_cal_view = 0; break;
+			}
+			return;
+		}
+	}
+	if (nya_cal_view == 0 && y >= top)
+	{
+		cw = (task->pix_width - 16) / 7;
+		ch = (task->pix_height - top - 22) / 6;
+		c = (x - 8) / cw;
+		r = (y - top) / ch;
+		if (0 <= c < 7 && 0 <= r < 6)
+		{
+			NyaDateSplit(nya_cal_sel, &sy, &sm, &sd);
+			first = NyaDate(sy, sm, 1);
+			day = first - NyaMonCol(first) + r * 7 + c;
+			if (day == nya_cal_sel)
+				nya_cal_view = 2;
+			else
+				nya_cal_sel = day;
+		}
+	}
+	else if (nya_cal_view == 2)
+	{//Click on an hour line to delete its events.
+		n = 0;
+		hour = -1;
+		i = 40;
+		for (r = 0; r < nya_ev_num; r++)
+			if (nya_ev[r].date == nya_cal_sel && nya_ev[r].mins < 0)
+			{
+				if (i - 2 <= y < i + 13 && n < 16)
+					list[n++] = r;
+				i += 15;
+			}
+		if (!n && y >= i - 3)
+			hour = 7 + (y - i + 3) / 18;
+		if (7 <= hour <= 20)
+			for (r = 0; r < nya_ev_num; r++)
+				if (nya_ev[r].date == nya_cal_sel && nya_ev[r].mins >= 0 && n < 16 &&
+					(nya_ev[r].mins / 60 == hour || hour == 7 && nya_ev[r].mins < 7 * 60 ||
+					hour == 20 && nya_ev[r].mins >= 21 * 60))
+					list[n++] = r;
+		for (i = n - 1; i >= 0; i--)
+		{
+			NyaEvLabel(buf, &nya_ev[list[i]]);
+			if (PopUpNoYes("Delete this event?\n", buf))
+				NyaEvDel(list[i]);
+		}
+	}
+}
+
+public U0 NyaCalendar()
+{//Calendar window. Esc closes it.
+	I64 code, a1, a2;
+
+	if (!nya_cal_sel)
+		nya_cal_sel = NyaToday();
+	NyaAppStart("Calendar", 92, 66, &NyaCalDraw);
+	while (TRUE)
+	{
+		code = MessageGet(&a1, &a2, 1 << MESSAGE_KEY_DOWN | 1 << MESSAGE_MS_L_DOWN);
+		if (code == MESSAGE_MS_L_DOWN)
+			NyaCalClick(Fs, a1, a2);
+		else
+		{
+			if (a1 == CH_ESC || a1 == CH_SHIFT_ESC)
+				break;
+			switch (a1)
+			{
+				case 'd': case 'D': nya_cal_view = 2; break;
+				case 'w': case 'W': nya_cal_view = 1; break;
+				case 'm': case 'M': nya_cal_view = 0; break;
+				case 't': case 'T': nya_cal_sel = NyaToday(); break;
+				case 'n': case 'N': case '+': case '\n':
+					NyaEvAsk(nya_cal_sel);
+					break;
+				case 0:
+					switch (a2.u8[0])
+					{
+						case SC_CURSOR_LEFT:	nya_cal_sel--;		break;
+						case SC_CURSOR_RIGHT:	nya_cal_sel++;		break;
+						case SC_CURSOR_UP:		nya_cal_sel -= 7;	break;
+						case SC_CURSOR_DOWN:	nya_cal_sel += 7;	break;
+						case SC_PAGE_UP:		NyaCalMoveMonth(-1);	break;
+						case SC_PAGE_DOWN:		NyaCalMoveMonth(1);		break;
+					}
+					break;
+			}
+		}
+	}
+	NyaAppEnd;
+}
+
+//---------------- Reminders ----------------
+
+U0 NyaReminderTask(I64)
+{//Pops up a reminder 15 min before each timed event of today.
+	I64 i, today, now, left;
+	U8  msg[NYA_EV_LEN + 64];
+
+	while (TRUE)
+	{
+		today = NyaToday();
+		now = NyaNowMins();
+		for (i = 0; i < nya_ev_num; i++)
+			if (nya_ev[i].date == today && nya_ev[i].mins >= 0 && !nya_ev[i].notified)
+			{
+				left = nya_ev[i].mins - now;
+				if (0 <= left <= NYA_REMIND_MINS)
+				{
+					nya_ev[i].notified = TRUE;
+					if (left)
+						StrPrint(msg, "Calendar reminder\n\n%s at %02d:%02d, in %d min\n",
+									nya_ev[i].text, nya_ev[i].mins / 60, nya_ev[i].mins % 60, left);
+					else
+						StrPrint(msg, "Calendar reminder\n\n%s now (%02d:%02d)\n",
+									nya_ev[i].text, nya_ev[i].mins / 60, nya_ev[i].mins % 60);
+					Beep;
+					PopUpOk(msg);
+				}
+			}
+		Sleep(20000);
+	}
+}
+
+U0 NyaReminderInit()
+{
+	NyaCalLoad;
+	Spawn(&NyaReminderTask, NULL, "Nya Reminders");
+}

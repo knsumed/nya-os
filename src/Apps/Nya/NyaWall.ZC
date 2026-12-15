@@ -1,0 +1,300 @@
+//Nya OS desktop: wallpaper scenes and the top bar.
+//Drawn by the window manager every frame (System Included).
+
+#help_index "Nya/Desktop"
+
+#define NYA_BAR_H		16
+#define NYA_WALLS_NUM	3
+#define NYA_BAR_ITEMS	7
+
+public I64 nya_wall_style = 0; //0=Temple, 1=Sword and scales, 2=Plain blue
+I64  nya_scene_style = -1;
+CDC *nya_scene = NULL;
+
+U8 *nya_wall_names[NYA_WALLS_NUM] = {"Temple", "Sword and scales", "Plain blue"};
+U8 *nya_bar_items[NYA_BAR_ITEMS] = {"Terminal", "Notes", "Calc", "Calendar", "Packages", "Wallpaper", "Help"};
+U8 *nya_dow[7]  = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+U8 *nya_mon[13] = {"", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+
+I64 NyaSX(I64 x)
+{//Mockup x (0-1280) to screen x.
+	return x * GR_WIDTH / 1280;
+}
+
+I64 NyaSY(I64 y)
+{//Mockup y (0-764) to scene y.
+	return y * (GR_HEIGHT - NYA_BAR_H) / 764;
+}
+
+U0 NyaRect(CDC *dc, I64 x1, I64 y1, I64 x2, I64 y2, I64 color)
+{//Filled rect, mockup coordinates.
+	dc->color = color;
+	GrRect(dc, NyaSX(x1), NyaSY(y1), NyaSX(x2) - NyaSX(x1), NyaSY(y2) - NyaSY(y1));
+}
+
+U0 NyaTri(CDC *dc, I64 x1, I64 y1, I64 x2, I64 y2, I64 x3, I64 y3, I64 color)
+{//Filled triangle, mockup coordinates.
+	CD3I32 p[3];
+
+	p[0].x = NyaSX(x1);	p[0].y = NyaSY(y1);	p[0].z = 0;
+	p[1].x = NyaSX(x2);	p[1].y = NyaSY(y2);	p[1].z = 0;
+	p[2].x = NyaSX(x3);	p[2].y = NyaSY(y3);	p[2].z = 0;
+	dc->color = color;
+	GrFillPoly3(dc, 3, p);
+}
+
+U0 NyaDisc(CDC *dc, I64 cx, I64 cy, I64 r, I64 color)
+{//Filled circle, mockup coordinates.
+	dc->color = color;
+	GrFillCircle(dc, NyaSX(cx), NyaSY(cy), 0, 2 * NyaSX(r));
+}
+
+U0 NyaSea(CDC *dc)
+{
+	I64 x, y;
+
+	NyaRect(dc, 0, 650, 1280, 764, CYAN);
+	dc->color = LTCYAN;
+	for (y = 664; y < 760; y += 22)
+		for (x = (y * 7) % 90; x < 1280; x += 150)
+			GrLine(dc, NyaSX(x), NyaSY(y), NyaSX(x + 46), NyaSY(y));
+}
+
+U0 NyaDrawTemple(CDC *dc)
+{//The Nya OS mockup scene: blue sky, sun, hills, sea and a temple.
+	I64 x, y, i;
+
+	NyaRect(dc, 0, 0, 1280, 764, BLUE);
+	NyaDisc(dc, 1010, 300, 160, LTBLUE);
+	NyaDisc(dc, 1010, 300, 142, BLUE);
+	NyaDisc(dc, 1010, 300, 112, YELLOW);
+	for (x = 0; x < 1280; x += 4)
+	{
+		y = 585 + ToI64(18 * Sin(x / 170.0) + 10 * Sin(x / 61.0));
+		NyaRect(dc, x, y, x + 4, 650, LTBLUE);
+	}
+	NyaSea(dc);
+	//Temple
+	NyaTri(dc, 830, 420, 1010, 340, 1190, 420, WHITE);
+	NyaTri(dc, 1010, 340, 1190, 420, 1010, 420, LTGRAY);
+	NyaTri(dc, 880, 410, 1010, 356, 1140, 410, YELLOW);
+	NyaRect(dc, 840, 420, 1180, 442, WHITE);
+	NyaRect(dc, 1010, 420, 1180, 442, LTGRAY);
+	for (i = 862; i < 1130; i += 60)
+	{
+		NyaRect(dc, i, 442, i + 26, 612, WHITE);
+		NyaRect(dc, i + 18, 442, i + 26, 612, LTGRAY);
+	}
+	NyaRect(dc, 1150, 442, 1168, 612, WHITE);
+	NyaRect(dc, 1160, 442, 1168, 612, LTGRAY);
+	NyaRect(dc, 830, 612, 1190, 630, WHITE);
+	NyaRect(dc, 810, 630, 1210, 650, WHITE);
+	NyaRect(dc, 1010, 630, 1210, 650, LTGRAY);
+}
+
+U0 NyaDrawSword(CDC *dc)
+{//Sword and scales on cyan.
+	I64 i;
+
+	NyaRect(dc, 0, 0, 1280, 764, LTCYAN);
+	//Beam of the scales
+	NyaRect(dc, 400, 236, 880, 248, BROWN);
+	NyaDisc(dc, 640, 242, 18, YELLOW);
+	//Chains
+	dc->color = BROWN;
+	for (i = -1; i <= 1; i++)
+	{
+		GrLine(dc, NyaSX(410), NyaSY(248), NyaSX(410 + 60 * i), NyaSY(420));
+		GrLine(dc, NyaSX(870), NyaSY(248), NyaSX(870 + 60 * i), NyaSY(420));
+	}
+	//Pans
+	NyaTri(dc, 330, 420, 490, 420, 410, 470, YELLOW);
+	NyaRect(dc, 330, 416, 490, 424, BROWN);
+	NyaTri(dc, 790, 420, 950, 420, 870, 470, YELLOW);
+	NyaRect(dc, 790, 416, 950, 424, BROWN);
+	//Blade
+	NyaTri(dc, 618, 140, 662, 140, 640, 80, WHITE);
+	NyaRect(dc, 618, 140, 662, 560, WHITE);
+	NyaRect(dc, 640, 100, 662, 560, LTGRAY);
+	NyaTri(dc, 640, 80, 662, 140, 640, 140, LTGRAY);
+	//Guard, grip, pommel
+	NyaRect(dc, 540, 560, 740, 584, YELLOW);
+	NyaRect(dc, 626, 584, 654, 680, BROWN);
+	NyaDisc(dc, 640, 696, 22, YELLOW);
+	//Ground
+	NyaRect(dc, 0, 730, 1280, 764, CYAN);
+}
+
+U0 NyaSceneMake()
+{
+	if (nya_scene)
+		DCDel(nya_scene);
+	nya_scene = DCNew(GR_WIDTH, GR_HEIGHT - NYA_BAR_H, sys_task);
+	switch (nya_wall_style)
+	{
+		case 1:
+			NyaDrawSword(nya_scene);
+			break;
+
+		case 2:
+			NyaRect(nya_scene, 0, 0, 1280, 764, BLUE);
+			break;
+
+		default:
+			NyaDrawTemple(nya_scene);
+	}
+	nya_scene->color = WHITE;
+	GrPrint(nya_scene, GR_WIDTH - 8 * 12, GR_HEIGHT - NYA_BAR_H - 20, "Nya OS %s", NYA_VERSION);
+	nya_scene->flags |= DCF_NO_TRANSPARENTS;
+	nya_scene_style = nya_wall_style;
+}
+
+I64 NyaBarItemX(I64 i)
+{//Pixel x of top bar item i.
+	I64 j, x = 6 * FONT_WIDTH;
+
+	for (j = 0; j < i; j++)
+		x += (StrLen(nya_bar_items[j]) + 2) * FONT_WIDTH;
+	return x;
+}
+
+#define NYA_BAR_LOCK	(-2)
+
+I64 NyaBarHit(I64 x)
+{//Which top bar item is at pixel x. -1=none
+	I64 i;
+
+	if (x >= GR_WIDTH - 7 * FONT_WIDTH)
+		return NYA_BAR_LOCK;
+	for (i = 0; i < NYA_BAR_ITEMS; i++)
+		if (NyaBarItemX(i) - FONT_WIDTH <= x < NyaBarItemX(i + 1) - FONT_WIDTH)
+			return i;
+	return -1;
+}
+
+U0 NyaWallPaper(CTask *task)
+{
+	CDC			*dc;
+	CDateStruct	 ds;
+	I64			 i, x, hot = -1;
+
+	task->text_attr = BLUE << 4 + WHITE;
+	if (nya_scene_style != nya_wall_style || !nya_scene)
+		NyaSceneMake;
+	dc = DCAlias(gr.dc2, task);
+	GrBlot(dc, 0, NYA_BAR_H, nya_scene);
+
+	//Top bar: white, double blue line, like the mockup
+	dc->color = WHITE;
+	GrRect(dc, 0, 0, GR_WIDTH, NYA_BAR_H);
+	dc->color = BLUE;
+	GrLine(dc, 0, NYA_BAR_H - 4, GR_WIDTH - 1, NYA_BAR_H - 4);
+	GrLine(dc, 0, NYA_BAR_H - 2, GR_WIDTH - 1, NYA_BAR_H - 2);
+	if (0 <= mouse.pos.y < NYA_BAR_H)
+		hot = NyaBarHit(mouse.pos.x);
+
+	dc->color = BLUE;
+	GrPrint(dc, FONT_WIDTH, 3, "NYA");
+	GrPrint(dc, FONT_WIDTH + 1, 3, "NYA"); //bold
+	for (i = 0; i < NYA_BAR_ITEMS; i++)
+	{
+		x = NyaBarItemX(i);
+		if (i == hot)
+		{
+			dc->color = BLUE;
+			GrRect(dc, x - FONT_WIDTH / 2, 1, (StrLen(nya_bar_items[i]) + 1) * FONT_WIDTH, NYA_BAR_H - 6);
+			dc->color = WHITE;
+		}
+		else
+			dc->color = BLUE;
+		GrPrint(dc, x, 3, "%s", nya_bar_items[i]);
+	}
+
+	Date2Struct(&ds, Now);
+	dc->color = BLACK;
+	GrPrint(dc, GR_WIDTH - 26 * FONT_WIDTH, 3, "%s %s %2d  %02d:%02d",
+				nya_dow[ds.day_of_week % 7], nya_mon[ds.mon % 13], ds.day_of_mon, ds.hour, ds.min);
+	dc->color = BLUE;
+	GrRect(dc, GR_WIDTH - 7 * FONT_WIDTH, 1, 6 * FONT_WIDTH, NYA_BAR_H - 6);
+	if (hot == NYA_BAR_LOCK)
+		dc->color = YELLOW;
+	else
+		dc->color = WHITE;
+	GrPrint(dc, GR_WIDTH - 6 * FONT_WIDTH - FONT_WIDTH / 2, 3, "Lock");
+	DCDel(dc);
+}
+
+extern U0 NyaBarAction(I64 i);
+
+U0 NyaBarDrawCtrl(CDC *, CCtrl *)
+{//Drawing is done in NyaWallPaper().
+}
+
+U0 NyaBarLeftClick(CCtrl *, I64 x, I64, Bool down)
+{
+	if (!down)
+		NyaBarAction(NyaBarHit(x));
+}
+
+CCtrl *NyaBarNew()
+{
+	CCtrl *c = SysCAlloc(sizeof(CCtrl));
+
+	c->win_task		= sys_winmgr_task;
+	c->flags		= CTRLF_SHOW;
+	c->type			= CTRLT_GENERIC;
+	c->draw_it		= &NyaBarDrawCtrl;
+	c->left_click	= &NyaBarLeftClick;
+	c->left			= 0;
+	c->right		= GR_WIDTH - 1;
+	c->top			= 0;
+	c->bottom		= NYA_BAR_H - 1;
+	QueueInsert(c, sys_winmgr_task->last_ctrl);
+	TaskDerivedValsUpdate(sys_winmgr_task);
+	return c;
+}
+
+U0 NyaWallLoad()
+{//Read the saved wallpaper choice.
+	U8 *st;
+
+	if (FileFind("~/Wallpaper.TXT") && (st = FileRead("~/Wallpaper.TXT")))
+	{
+		nya_wall_style = ClampI64(Str2I64(st), 0, NYA_WALLS_NUM - 1);
+		Free(st);
+	}
+}
+
+public U0 NyaWallSet(I64 style)
+{//Change the wallpaper. 0=Temple 1=Sword and scales 2=Plain blue
+	U8 buf[16];
+
+	nya_wall_style = ClampI64(style, 0, NYA_WALLS_NUM - 1);
+	StrPrint(buf, "%d\n", nya_wall_style);
+	try
+	{
+		FileWrite("~/Wallpaper.TXT", buf, StrLen(buf));
+	}
+	catch
+	{
+		Fs->catch_except = TRUE;
+	}
+}
+
+public U0 NyaWallPick()
+{//Pick a wallpaper from a list.
+	I64 i = PopUpPickList("Temple\0Sword and scales\0Plain blue\0");
+
+	if (0 <= i < NYA_WALLS_NUM)
+	{
+		NyaWallSet(i);
+		"Wallpaper: %s\n", nya_wall_names[i];
+	}
+}
+
+U0 NyaDesktopInit()
+{
+	NyaWallLoad;
+	NyaBarNew;
+	gr.fp_wall_paper = &NyaWallPaper;
+}

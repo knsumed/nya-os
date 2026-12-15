@@ -1,0 +1,21 @@
+//Loads all of Nya OS at boot, in the System task.
+//See ::/HomeSys.ZC
+
+#define NYA_VERSION "0.1"
+
+#include "::/Apps/Nya/NyaUI"
+#include "::/Apps/Nya/NyaWall"
+#include "::/Apps/Nya/NyaCalc"
+#include "::/Apps/Nya/NyaCal"
+#include "::/Apps/Nya/NyaNotes"
+#include "::/Apps/Nya/NyaTmp"
+#include "::/Apps/Nya/NyaShell"
+
+U0 NyaStartUp()
+{//Called once at the end of start-up.
+	NyaDesktopInit;
+	NyaShellInit;
+	NyaReminderInit;
+	if (sys_boot_src.u16[0] != BOOT_SRC_DVD && FileFind("::/Home/Password.TXT"))
+		NyaLaunch("NyaLock");
+}

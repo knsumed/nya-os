@@ -1,0 +1,267 @@
+//Nya Calculator: + - * / ( ) and decimals.  Mouse or keyboard.
+
+#help_index "Nya/Apps"
+
+U8	*nya_ck[20] = {"C", "(", ")", "/", "7", "8", "9", "*", "4", "5", "6", "-",
+					"1", "2", "3", "+", "0", ".", "<-", "="};
+U8	 nya_calc_expr[64], nya_calc_hist[80];
+U8	*nya_cp;
+Bool nya_cerr;
+
+extern F64 NyaCExpr();
+
+F64 NyaCAtom()
+{
+	F64 r = 0, f;
+
+	while (*nya_cp == ' ')
+		nya_cp++;
+	if (*nya_cp == '(')
+	{
+		nya_cp++;
+		r = NyaCExpr();
+		if (*nya_cp == ')')
+			nya_cp++;
+		else
+			nya_cerr = TRUE;
+		return r;
+	}
+	if (*nya_cp == '-')
+	{
+		nya_cp++;
+		return -NyaCAtom();
+	}
+	if ('0' <= *nya_cp <= '9' || *nya_cp == '.')
+	{
+		while ('0' <= *nya_cp <= '9')
+		{
+			r = r * 10 + (*nya_cp - '0');
+			nya_cp++;
+		}
+		if (*nya_cp == '.')
+		{
+			nya_cp++;
+			f = 0.1;
+			while ('0' <= *nya_cp <= '9')
+			{
+				r += f * (*nya_cp - '0');
+				f /= 10;
+				nya_cp++;
+			}
+		}
+		return r;
+	}
+	nya_cerr = TRUE;
+	return 0;
+}
+
+F64 NyaCTerm()
+{
+	F64 r = NyaCAtom(), d;
+
+	while (TRUE)
+	{
+		while (*nya_cp == ' ')
+			nya_cp++;
+		if (*nya_cp == '*')
+		{
+			nya_cp++;
+			r *= NyaCAtom();
+		}
+		else if (*nya_cp == '/')
+		{
+			nya_cp++;
+			d = NyaCAtom();
+			if (d == 0)
+				nya_cerr = TRUE;
+			else
+				r /= d;
+		}
+		else
+			break;
+	}
+	return r;
+}
+
+F64 NyaCExpr()
+{
+	F64 r = NyaCTerm();
+
+	while (TRUE)
+	{
+		while (*nya_cp == ' ')
+			nya_cp++;
+		if (*nya_cp == '+')
+		{
+			nya_cp++;
+			r += NyaCTerm();
+		}
+		else if (*nya_cp == '-')
+		{
+			nya_cp++;
+			r -= NyaCTerm();
+		}
+		else
+			break;
+	}
+	return r;
+}
+
+public Bool NyaEval(U8 *st, F64 *_res)
+{//Evaluate a math expression. FALSE on error.
+	nya_cp = st;
+	nya_cerr = FALSE;
+	*_res = NyaCExpr();
+	while (*nya_cp == ' ')
+		nya_cp++;
+	if (*nya_cp)
+		nya_cerr = TRUE;
+	return !nya_cerr;
+}
+
+public U0 NyaNumStr(U8 *buf, F64 v)
+{//Format a number without useless zeros.
+	I64 i;
+
+	if (Abs(v - Round(v)) < 0.000000001 && Abs(v) < 1e15)
+		StrPrint(buf, "%d", ToI64(Round(v)));
+	else
+	{
+		StrPrint(buf, "%.8f", v);
+		i = StrLen(buf) - 1;
+		while (i > 0 && buf[i] == '0')
+			buf[i--] = 0;
+		if (buf[i] == '.')
+			buf[i] = 0;
+	}
+}
+
+U0 NyaCalcKey(U8 *k)
+{
+	F64 v;
+	I64 l = StrLen(nya_calc_expr);
+	U8  buf[64];
+
+	if (!StrCompare(k, "C"))
+	{
+		*nya_calc_expr = 0;
+		*nya_calc_hist = 0;
+	}
+	else if (!StrCompare(k, "<-"))
+	{
+		if (l)
+			nya_calc_expr[l - 1] = 0;
+	}
+	else if (!StrCompare(k, "="))
+	{
+		if (!l)
+			return;
+		if (NyaEval(nya_calc_expr, &v))
+		{
+			NyaNumStr(buf, v);
+			StrPrint(nya_calc_hist, "%s =", nya_calc_expr);
+			StrCopy(nya_calc_expr, buf);
+		}
+		else
+			StrCopy(nya_calc_hist, "Error");
+	}
+	else if (l + StrLen(k) < 60)
+		CatPrint(nya_calc_expr, "%s", k);
+}
+
+I64 NyaCalcHit(CTask *task, I64 x, I64 y)
+{//Which key is at x,y? -1=none
+	I64 w = task->pix_width, h = task->pix_height, r, c, bw, bh;
+
+	bw = (w - 16 - 3 * 6) / 4;
+	bh = (h - 64 - 4 * 6) / 5;
+	for (r = 0; r < 5; r++)
+		for (c = 0; c < 4; c++)
+			if (NyaIn(x, y, 8 + c * (bw + 6), 56 + r * (bh + 6), bw, bh))
+				return r * 4 + c;
+	return -1;
+}
+
+U0 NyaCalcDraw(CTask *task, CDC *dc)
+{
+	I64 w = task->pix_width, h = task->pix_height, r, c, i, bw, bh, fill, fg;
+	U8 *s;
+
+	dc->color = LTGRAY;
+	GrRect(dc, 0, 0, w, h);
+	NyaBox(dc, 8, 8, w - 16, 40, WHITE, BLUE);
+	dc->color = DKGRAY;
+	GrPrint(dc, w - 12 - StrLen(nya_calc_hist) * FONT_WIDTH, 13, "%s", nya_calc_hist);
+	s = nya_calc_expr;
+	if (!*s)
+		s = "0";
+	if (StrLen(s) * FONT_WIDTH > w - 24)
+		s += StrLen(s) - (w - 24) / FONT_WIDTH;
+	dc->color = BLUE;
+	GrPrint(dc, w - 12 - StrLen(s) * FONT_WIDTH, 30, "%s", s);
+	GrPrint(dc, w - 13 - StrLen(s) * FONT_WIDTH, 30, "%s", s);
+
+	bw = (w - 16 - 3 * 6) / 4;
+	bh = (h - 64 - 4 * 6) / 5;
+	for (r = 0; r < 5; r++)
+		for (c = 0; c < 4; c++)
+		{
+			i = r * 4 + c;
+			if (i == 19)
+			{
+				fill = BLUE;
+				fg = WHITE;
+			}
+			else if ('0' <= *nya_ck[i] <= '9' || *nya_ck[i] == '.')
+			{
+				fill = WHITE;
+				fg = BLACK;
+			}
+			else
+			{
+				fill = LTGRAY;
+				fg = BLUE;
+			}
+			NyaBtnDraw(dc, 8 + c * (bw + 6), 56 + r * (bh + 6), bw, bh, nya_ck[i], fill, fg);
+		}
+}
+
+public U0 NyaCalc()
+{//Calculator window. Esc closes it.
+	I64 code, a1, a2, i;
+	U8  k[2];
+
+	*nya_calc_expr = 0;
+	*nya_calc_hist = 0;
+	NyaAppStart("Calculator", 34, 40, &NyaCalcDraw);
+	while (TRUE)
+	{
+		code = MessageGet(&a1, &a2, 1 << MESSAGE_KEY_DOWN | 1 << MESSAGE_MS_L_DOWN);
+		if (code == MESSAGE_MS_L_DOWN)
+		{
+			if ((i = NyaCalcHit(Fs, a1, a2)) >= 0)
+				NyaCalcKey(nya_ck[i]);
+		}
+		else
+		{
+			if (a1 == CH_ESC || a1 == CH_SHIFT_ESC)
+				break;
+			if (a1 == '\n' || a1 == '=')
+				NyaCalcKey("=");
+			else if (a1 == CH_BACKSPACE)
+				NyaCalcKey("<-");
+			else if (a1 == 'c' || a1 == 'C')
+				NyaCalcKey("C");
+			else if (a1 == 'x' || a1 == 'X')
+				NyaCalcKey("*");
+			else if ('0' <= a1 <= '9' || a1 == '.' || a1 == '+' || a1 == '-' ||
+					 a1 == '*' || a1 == '/' || a1 == '(' || a1 == ')')
+			{
+				k[0] = a1;
+				k[1] = 0;
+				NyaCalcKey(k);
+			}
+		}
+	}
+	NyaAppEnd;
+}

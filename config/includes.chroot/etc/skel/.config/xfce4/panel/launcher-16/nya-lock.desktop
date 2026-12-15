@@ -1,5 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Lock
-Exec=xflock4
-Icon=system-lock-screen

@@ -1,0 +1,82 @@
+//Small drawing helpers shared by Nya apps.
+
+#help_index "Nya/UI"
+
+U0 StrNCopy(U8 *dst, U8 *src, I64 n)
+{//Copy at most n chars, always terminated.
+	I64 i = 0;
+
+	if (n < 0)
+		n = 0;
+	while (i < n && src[i])
+	{
+		dst[i] = src[i];
+		i++;
+	}
+	dst[i] = 0;
+}
+
+U0 NyaBox(CDC *dc, I64 x, I64 y, I64 w, I64 h, I64 fill, I64 line)
+{//Filled box with a 1px border.
+	dc->color = fill;
+	GrRect(dc, x, y, w, h);
+	dc->color = line;
+	GrLine(dc, x, y, x + w - 1, y);
+	GrLine(dc, x, y + h - 1, x + w - 1, y + h - 1);
+	GrLine(dc, x, y, x, y + h - 1);
+	GrLine(dc, x + w - 1, y, x + w - 1, y + h - 1);
+}
+
+U0 NyaBtnDraw(CDC *dc, I64 x, I64 y, I64 w, I64 h, U8 *label, I64 fill, I64 fg)
+{//Button with centered label.
+	NyaBox(dc, x, y, w, h, fill, BLUE);
+	dc->color = fg;
+	GrPrint(dc, x + (w - StrLen(label) * FONT_WIDTH) / 2, y + (h - FONT_HEIGHT) / 2, "%s", label);
+}
+
+Bool NyaIn(I64 px, I64 py, I64 x, I64 y, I64 w, I64 h)
+{//Is point inside box?
+	return x <= px < x + w && y <= py < y + h;
+}
+
+U0 NyaAppWin(U8 *title, I64 cols, I64 rows)
+{//Make the current task a centered app window.
+	I64 l, t;
+
+	cols = ClampI64(cols, 10, TEXT_COLS - 4);
+	rows = ClampI64(rows, 6, TEXT_ROWS - 6);
+	l = (TEXT_COLS - cols) / 2;
+	t = (TEXT_ROWS - rows) / 2 + 1;
+	WinHorz(l, l + cols - 1);
+	WinVert(t, t + rows - 1);
+	Fs->title_src = TTS_LOCKED_CONST;
+	StrCopy(Fs->task_title, title);
+	Fs->border_src = BDS_CONST;
+	Fs->border_attr = BLUE << 4 + WHITE;
+	WinToTop;
+}
+
+U0 NyaAppStart(U8 *title, I64 cols, I64 rows, U0 (*draw_it)(CTask *task, CDC *dc))
+{//Common start for graphic apps.
+	SettingsPush;
+	AutoComplete;
+	DocClear;
+	NyaAppWin(title, cols, rows);
+	Fs->text_attr = WHITE << 4 + BLACK;
+	DocCursor;
+	Fs->draw_it = draw_it;
+	Fs->win_inhibit = WIG_TASK_DEFAULT - WIF_SELF_FOCUS - WIF_SELF_BORDER;
+}
+
+U0 NyaAppEnd()
+{
+	Fs->draw_it = NULL;
+	MessageGet(,, 1 << MESSAGE_KEY_UP);
+	SettingsPop;
+	DocClear;
+}
+
+U0 NyaLaunch(U8 *cmd)
+{//Run a command in a new window.  Safe to call from the window manager.
+	User("%s;Exit;\n", cmd);
+}

@@ -1,0 +1,188 @@
+//Nya Notes: Markdown notes in ~/Notes, plain text editor + preview.
+
+#help_index "Nya/Apps"
+
+U0 NyaBigText(CDC *dc, I64 x, I64 y, I64 scale, U8 *st)
+{//Draw text with big square pixels.
+	I64 i = 0, r, c, b;
+
+	while (st[i])
+	{
+		for (r = 0; r < FONT_HEIGHT; r++)
+		{
+			b = text.font(U8 *)[FONT_HEIGHT * st[i] + r];
+			for (c = 0; c < FONT_WIDTH; c++)
+				if (Bt(&b, c))
+					GrRect(dc, x + (i * FONT_WIDTH + c) * scale, y + r * scale, scale, scale);
+		}
+		i++;
+	}
+}
+
+U0 NyaPutEsc(U8 *st)
+{//Print text into a document without DolDoc commands.
+	while (*st)
+	{
+		if (*st == '$$')
+			"$$$$";
+		else
+			"%c", *st;
+		st++;
+	}
+}
+
+public U0 NyaMdPreview(U8 *filename)
+{//Print a Markdown file as formatted text.
+	U8 *buf, *s, *e;
+
+	if (!FileFind(filename) || !(buf = FileRead(filename)))
+	{
+		"Note not found: %s\n", filename;
+		return;
+	}
+	"\n$$LTGRAY$$------------------------- preview -------------------------$$FG$$\n";
+	s = buf;
+	while (*s)
+	{
+		e = s;
+		while (*e && *e != '\n')
+			e++;
+		if (*e)
+			*e++ = 0;
+		if (!StrNCompare(s, "### ", 4))
+		{
+			"$$BLUE$$";
+			NyaPutEsc(s + 4);
+			"$$FG$$\n";
+		}
+		else if (!StrNCompare(s, "## ", 3))
+		{
+			"$$LTBLUE$$$$UL,1$$";
+			NyaPutEsc(s + 3);
+			"$$UL,0$$$$FG$$\n";
+		}
+		else if (!StrNCompare(s, "# ", 2))
+		{
+			"$$BLUE$$$$UL,1$$";
+			NyaPutEsc(s + 2);
+			"$$UL,0$$$$FG$$\n";
+		}
+		else if (!StrNCompare(s, "- [x] ", 6) || !StrNCompare(s, "- [X] ", 6))
+		{
+			"  $$GREEN$$[x]$$FG$$ ";
+			NyaPutEsc(s + 6);
+			"\n";
+		}
+		else if (!StrNCompare(s, "- [ ] ", 6))
+		{
+			"  [ ] ";
+			NyaPutEsc(s + 6);
+			"\n";
+		}
+		else if (!StrNCompare(s, "- ", 2) || !StrNCompare(s, "* ", 2))
+		{
+			"  $$BLUE$$%c$$FG$$ ", 0xFA;
+			NyaPutEsc(s + 2);
+			"\n";
+		}
+		else if (!StrNCompare(s, "> ", 2))
+		{
+			"  $$DKGRAY$$| ";
+			NyaPutEsc(s + 2);
+			"$$FG$$\n";
+		}
+		else
+		{
+			NyaPutEsc(s);
+			"\n";
+		}
+		s = e;
+	}
+	"$$LTGRAY$$-----------------------------------------------------------$$FG$$\n";
+	Free(buf);
+}
+
+U0 NyaNoteName(U8 *dst, U8 *src)
+{//Make a safe file name like My_note.MD
+	I64 i = 0;
+
+	while (*src && i < 30)
+	{
+		if ('a' <= *src <= 'z' || 'A' <= *src <= 'Z' || '0' <= *src <= '9' || *src == '-')
+			dst[i++] = *src;
+		else if (*src == ' ' || *src == '_')
+			dst[i++] = '_';
+		else if (*src == '.')
+			break;
+		src++;
+	}
+	if (!i)
+		dst[i++] = 'N';
+	dst[i] = 0;
+	CatPrint(dst, ".MD");
+}
+
+public U0 NyaNotes(U8 *name=NULL)
+{//Open a note (or pick one).  Example: NyaNotes("Monday");
+	CDirEntry	*tmpde, *tmpde1;
+	U8			*list, *p, *st = NULL, fname[48], path[96];
+	I64			 i, n = 0;
+
+	if (!DriveIsWritable('~'))
+	{
+		"Notes need a writable disk. Install Nya OS first (type: install).\n";
+		return;
+	}
+	if (!IsDir("~/Notes"))
+		DirMake("~/Notes");
+	if (name && *name)
+		NyaNoteName(fname, name);
+	else
+	{
+		list = CAlloc(8192);
+		p = list;
+		StrCopy(p, "+ New note");
+		p += StrLen(p) + 1;
+		tmpde = tmpde1 = FilesFind("~/Notes/*.MD");
+		while (tmpde && p - list < 8000)
+		{
+			StrCopy(p, tmpde->name);
+			p += StrLen(p) + 1;
+			n++;
+			tmpde = tmpde->next;
+		}
+		i = PopUpPickList(list);
+		if (i == 0)
+		{
+			st = PopUpGetStr("Name of the new note: ");
+			NyaNoteName(fname, st);
+			Free(st);
+		}
+		else if (0 < i <= n)
+		{
+			tmpde = tmpde1;
+			while (--i > 0)
+				tmpde = tmpde->next;
+			StrCopy(fname, tmpde->name);
+		}
+		else
+			*fname = 0;
+		DirTreeDel(tmpde1);
+		Free(list);
+		if (!*fname)
+			return;
+	}
+	StrPrint(path, "~/Notes/%s", fname);
+	if (!FileFind(path))
+	{
+		StrCopy(path + 40, fname);
+		path[40 + StrLen(fname) - 3] = 0; //title without .MD
+		st = MStrPrint("# %s\n\n- \n", path + 40);
+		StrPrint(path, "~/Notes/%s", fname);
+		FileWrite(path, st, StrLen(st));
+		Free(st);
+	}
+	"Editing %s.  Save and close with Esc, quit without saving with Shift+Esc.\n", path;
+	Plain(path);
+	NyaMdPreview(path);
+}

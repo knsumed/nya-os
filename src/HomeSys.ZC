@@ -1,0 +1,46 @@
+//Nya OS start-up.  Place this file in /Home and change
+//anything you want.
+
+try
+{
+	ExeFile("::/Apps/Nya/MakeNya.ZC");
+}
+catch
+{
+	"\nNya OS: the Nya apps could not be loaded.\n";
+	Fs->catch_except = TRUE;
+}
+
+U0 UserStartUp()
+{//Run each time a user a spawned
+	DocTermNew;
+	LBts(&Fs->display_flags, DISPLAYf_SHOW);
+	WinToTop;
+	WinZBufUpdate;
+	CallExtStr("NyaWelcome");
+}
+
+U0 ServerStartUp()
+{//Run each time a server task is spawned.
+	DocTermNew;
+	LBts(&Fs->display_flags, DISPLAYf_SHOW);
+	WinToTop;
+	WinZBufUpdate;
+}
+
+U0 StartUpTasks()
+{
+	CTask *user = User;
+
+	WinToTop(user);
+	"Boot Time:%7.3fs\n", tS;
+	XTalk(user, "Cd; #include \"Once\";\n");
+	Silent; //no output to screen
+	ACInit("/*;!*/Bible.TXT;!*/Clementine.TXT;!*/PCIDevices.DD;!*/HTML/*;!*/ChangeLog.DD");
+	Silent(OFF); //no output to screen
+	CallExtStr("NyaStartUp");
+}
+
+StartUpTasks;
+
+"\nNya OS (based on %s)\n\n", sys_os_version_nice;

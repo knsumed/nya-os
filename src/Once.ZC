@@ -1,0 +1,42 @@
+//Place this file in /Home and change
+//anything you want.
+
+//This file is executed by the
+//first terminal window upon start-up.
+//See $LK,"Once",A="FF:~/HomeSys.ZC,Once"$ and $LK,"Home Files",A="FF:::/Doc/GuideLines.DD,/Home Files"$.
+
+U0 Tmp()
+{
+	OnceExe;
+	switch (sys_boot_src.u16[0])
+	{
+		case BOOT_SRC_ROM:
+			"Continue booting hard drive ";
+			if (YorN)
+			{
+				DocBottom;
+				ExeFile("C:/Home/Once");
+			}
+			break;
+		case BOOT_SRC_DVD:
+			"\n$$BLUE$$Welcome to Nya OS!$$FG$$\n\n"
+			"You are running from the CD or USB stick (live mode).\n"
+			"Nothing is saved in live mode.\n"
+			"If you answer 'No' you can try Nya OS first,\n"
+			"and install later by typing: install\n\n"
+			"Install Nya OS onto the hard drive ";
+
+			if (YorN)
+			{
+				DocBottom;
+				RunFile("::/Misc/OSInstall",, TRUE);
+			}
+			"\nType $$GREEN$$help$$FG$$ to see every command.\n";
+			break;
+		case BOOT_SRC_HARDDRIVE:
+		case BOOT_SRC_RAM:
+			"Type $$GREEN$$help$$FG$$ to see every command.  Top bar: click an app.\n";
+			break;
+	}
+}
+Tmp;
