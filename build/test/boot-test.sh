@@ -116,8 +116,10 @@ type_text "web templeos"
 sleep 20
 shot 13-web-search
 type_text "web https://en.wikipedia.org/wiki/TempleOS"
-sleep 25
+sleep 30
 shot 13b-web-https
+sleep 60
+shot 13d-web-https-later
 type_text "network"
 sleep 4
 shot 13c-network-connected
