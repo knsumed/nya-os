@@ -46,8 +46,10 @@ Bool TCPHandleValidSEQ(CTCPSocket *tcp_socket, CTCPHeader *header, U32 segment_s
 			if (i > 0)
 				must_ack = TRUE;
 
-			if (Bt(&header->flags, TCPf_FIN))
-			{
+			if (i < length)
+				must_ack = TRUE; //Buffer full: ask for the rest again.
+			else if (Bt(&header->flags, TCPf_FIN))
+			{//Only when all the data of this segment fit, or the FIN would eat a data byte.
 				must_ack = TRUE;
 				tcp_socket->next_recv_seq_num++;
 

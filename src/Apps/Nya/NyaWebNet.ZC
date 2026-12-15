@@ -1360,7 +1360,7 @@ U0 NyaWebHome()
 	"    Buttons at the top: back, reload, home.\n"
 	"    Words search the web; an address opens the site.\n"
 	"    https sites open through FrogFind, which makes them simple.\n"
-	"    Text and links only: no pictures, videos or JavaScript.\n";
+	"    Text, links and pictures. No videos or JavaScript.\n";
 	StrCopy(Fs->task_title, "Nya Web");
 }
 
@@ -1639,7 +1639,7 @@ U0 NyaWebPrintPage(U8 *st)
 		if (p[1])
 		{
 			if (n < WEB_IMGS_MAX)
-				"$$FG,DKGRAY$$[picture]$$FG$$\n"; //NyaImgShow is off: it froze the system in tests.
+				NyaImgShow(p[1] - 'A');
 			n++;
 			p += 2;
 		}
