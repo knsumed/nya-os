@@ -5,17 +5,17 @@
 
 #help_index "Nya/Shell"
 
-#define NYA_CMDS_NUM	32
+#define NYA_CMDS_NUM	34
 
 U8 *nya_cmds[NYA_CMDS_NUM] = {
 	"help", "list", "ls", "cd", "open", "edit", "nano", "copy", "cp", "move", "mv",
 	"delete", "rm", "mkdir", "notes", "calc", "calendar", "cal", "tmp", "wallpaper",
-	"clear", "date", "lock", "password", "install", "reboot", "exit", "about", "sudo", "web", "back", "font"};
+	"clear", "date", "lock", "password", "install", "reboot", "exit", "about", "sudo", "web", "back", "font", "network", "wifi"};
 
-U8 *nya_help_names[20] = {
+U8 *nya_help_names[21] = {
 	"help", "list", "cd", "open", "edit", "copy", "move", "delete", "mkdir",
-	"notes", "calc", "calendar", "tmp", "wallpaper", "clear", "date", "lock", "password", "web", "font"};
-U8 *nya_help_text[20] = {
+	"notes", "calc", "calendar", "tmp", "wallpaper", "clear", "date", "lock", "password", "web", "font", "network"};
+U8 *nya_help_text[21] = {
 	"help [command]       show help. Example: help tmp",
 	"list [folder]        show files (also: ls). Example: list Notes",
 	"cd <folder>          go into a folder. cd .. goes back. Example: cd Notes",
@@ -35,7 +35,8 @@ U8 *nya_help_text[20] = {
 	"lock                 lock the screen",
 	"password             set the password asked at start and by lock",
 	"web [address]        simple web browser. Example: web example.com or web cat videos",
-	"font [nya|classic]   change the letters: nya (easy to read) or classic (thin)"};
+	"font [nya|classic]   change the letters: nya (easy to read) or classic (thin)",
+	"network              connect to the internet (also: wifi, or the signal icon in the top bar)"};
 
 U8 *NyaLower(U8 *st)
 {//Lower case copy, MAlloced.
@@ -104,7 +105,7 @@ U0 NyaHelp(U8 *cmd=NULL)
 			NyaTmpCmd;
 			return;
 		}
-		for (i = 0; i < 20; i++)
+		for (i = 0; i < 21; i++)
 			if (!StrICompare(cmd, nya_help_names[i]))
 			{
 				"$$BLUE$$%s$$FG$$\n", nya_help_text[i];
@@ -114,7 +115,7 @@ U0 NyaHelp(U8 *cmd=NULL)
 		return;
 	}
 	"\n$$BLUE$$$$UL,1$$Nya OS commands$$UL,0$$$$FG$$   (type help <command> for an example)\n\n";
-	for (i = 0; i < 20; i++)
+	for (i = 0; i < 21; i++)
 		"  %s\n", nya_help_text[i];
 	"\n$$BLUE$$Keys$$FG$$\n"
 	"  Alt+Left / Alt+Right   window to left / right half\n"
@@ -528,6 +529,8 @@ public U0 NyaCmd(U8 *_line)
 	}
 	else if (!StrCompare(c, "tmp"))
 		NyaTmpCmd(argv[1], argv[2]);
+	else if (!StrCompare(c, "network") || !StrCompare(c, "wifi"))
+		NyaLaunch("NyaNetApp");
 	else if (!StrCompare(c, "font"))
 	{
 		if (argc > 1)
@@ -799,6 +802,7 @@ U0 NyaBarAction(I64 i)
 		case 7: User("NyaHelp;\n");				break;
 		case NYA_BAR_LOGO:  User("NyaHelp;\n");	break;
 		case NYA_BAR_CLOCK: NyaLaunch("NyaCalendar");	break;
+		case NYA_BAR_NET:	NyaLaunch("NyaNetApp");	break;
 		case NYA_BAR_LOCK:
 			NyaLaunch("NyaLock"); //Asks for a new password the first time
 			break;

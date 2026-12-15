@@ -96,6 +96,12 @@ shot 09c-locked
 type_text "nya"
 sleep 3
 
+# Network applet before connecting
+type_text "network"
+sleep 4
+shot 09d-network-app
+mon "sendkey esc"; sleep 2
+
 # Web browser: local page, then the real internet
 type_text "web 10.0.2.2:8088"
 sleep 40
@@ -109,6 +115,13 @@ shot 12-web-example
 type_text "web templeos"
 sleep 20
 shot 13-web-search
+type_text "web https://en.wikipedia.org/wiki/TempleOS"
+sleep 25
+shot 13b-web-https
+type_text "network"
+sleep 4
+shot 13c-network-connected
+mon "sendkey esc"; sleep 2
 
 # Move the browser window with the mouse: the outline follows the mouse
 mon "mouse_move -2000 -2000"; sleep 0.5

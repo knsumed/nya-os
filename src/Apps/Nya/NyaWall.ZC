@@ -11,6 +11,7 @@
 #define NYA_BAR_LOCK	(-2)
 #define NYA_BAR_CLOCK	(-3)
 #define NYA_BAR_LOGO	(-4)
+#define NYA_BAR_NET		(-5)
 
 public I64 nya_wall_style = 0;
 CDC *nya_scene = NULL;
@@ -170,6 +171,9 @@ I64 NyaBarItemX(I64 i)
 #define NYA_CLOCK_W		104
 #define NYA_LOCK_X		(GR_WIDTH - 8 - NYA_LOCK_W)
 #define NYA_CLOCK_X		(NYA_LOCK_X - 8 - NYA_CLOCK_W)
+#define NYA_DATE_X		(NYA_CLOCK_X - 86)
+#define NYA_NET_W		36
+#define NYA_NET_X		(NYA_DATE_X - 4 - NYA_NET_W)
 
 I64 NyaBarHit(I64 x)
 {//Which top bar item is at pixel x. -1=none
@@ -177,8 +181,10 @@ I64 NyaBarHit(I64 x)
 
 	if (x >= NYA_LOCK_X)
 		return NYA_BAR_LOCK;
-	if (x >= NYA_CLOCK_X - 90)
+	if (x >= NYA_DATE_X)
 		return NYA_BAR_CLOCK;
+	if (x >= NYA_NET_X)
+		return NYA_BAR_NET;
 	if (x < NYA_LOGO_X + NYA_LOGO_W)
 		return NYA_BAR_LOGO;
 	for (i = 0; i < NYA_BAR_ITEMS; i++)
@@ -241,16 +247,21 @@ U0 NyaWallPaper(CTask *task)
 		GrPrint(dc, x + 12, 12, "%s", nya_bar_items[i]);
 	}
 
-	//Network, date and clock
+	//Network applet, date and clock
 	Date2Struct(&ds, Now);
-	x = NYA_CLOCK_X - 90;
+	if (hot == NYA_BAR_NET)
+		NyaPill(dc, NYA_NET_X, 4, NYA_NET_W, 24, LTBLUE);
 	if (nya_net_up)
-		dc->color = LTBLUE;
+		NyaWifiIcon(dc, NYA_NET_X + NYA_NET_W / 2, 23, 3, WHITE);
 	else
-		dc->color = DKGRAY;
-	GrFillCircle(dc, x + 4, 16, 0, 7);
+	{
+		NyaWifiIcon(dc, NYA_NET_X + NYA_NET_W / 2, 23, 3, DKGRAY);
+		dc->color = LTRED;
+		GrLine(dc, NYA_NET_X + 25, 7, NYA_NET_X + 31, 13);
+		GrLine(dc, NYA_NET_X + 31, 7, NYA_NET_X + 25, 13);
+	}
 	dc->color = WHITE;
-	GrPrint(dc, x + 14, 12, "%s %s %d", nya_dow[ds.day_of_week % 7], nya_mon[ds.mon % 13], ds.day_of_mon);
+	GrPrint(dc, NYA_DATE_X, 12, "%s %s %d", nya_dow[ds.day_of_week % 7], nya_mon[ds.mon % 13], ds.day_of_mon);
 	if (hot == NYA_BAR_CLOCK)
 		NyaPill(dc, NYA_CLOCK_X, 4, NYA_CLOCK_W, 24, WHITE);
 	else

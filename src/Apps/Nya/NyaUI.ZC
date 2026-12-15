@@ -93,6 +93,26 @@ U0 NyaAppEnd()
 	DocClear;
 }
 
+U0 NyaWifiIcon(CDC *dc, I64 cx, I64 cy, I64 s, I64 color, I64 bars=3)
+{//Signal icon: a dot at (cx,cy) and up to 3 arcs above it. s: size of one step.
+	I64 r, a, steps, t;
+	F64 ang, rad;
+
+	dc->color = color;
+	GrFillCircle(dc, cx, cy, 0, s + 1);
+	for (r = 1; r <= bars; r++)
+		for (t = 0; t < 2; t++)
+		{
+			rad = r * s * 1.5 + t;
+			steps = ToI64(rad * 2) + 4;
+			for (a = 0; a <= steps; a++)
+			{
+				ang = pi / 4 + a * (pi / 2) / steps;
+				GrPlot(dc, cx + ToI64(rad * Cos(ang)), cy - ToI64(rad * Sin(ang)));
+			}
+		}
+}
+
 U0 NyaLaunch(U8 *cmd)
 {//Run a command in a new window.  Safe to call from the window manager.
 	User("%s;Exit;\n", cmd);

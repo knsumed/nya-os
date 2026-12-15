@@ -32,16 +32,18 @@ public Bool NyaNetUp()
 	if (!nya_net_loaded)
 	{
 		"Starting the network...\n";
-		Sys("#include \"::/Home/Net/Load\";#include \"::/Apps/Nya/NyaWebNet\";"
+		//ExeFile, not #include: an #include in a Sys() string did not define the functions
+		Sys("ExeFile(\"::/Home/Net/Load\");ExeFile(\"::/Apps/Nya/NyaWebNet\");"
 			"LBtr(&net_log_task->display_flags, DISPLAYf_SHOW);");
 		nya_net_loaded = TRUE;
 		WinZBufUpdate;
 		WinToTop;
 		WinFocus;
 	}
-	for (i = 0; i < 3 && !CallExtStr("NyaNetAddr"); i++)
+	for (i = 0; i < 5 && !CallExtStr("NyaNetAddr"); i++)
 	{
 		"Getting an address (DHCP)...\n";
+		Sleep(1000); //Give the card time to come up
 		CallExtStr("NetConfigure"); //In this task: it waits for the answer
 	}
 	if (CallExtStr("NyaNetAddr"))
@@ -64,6 +66,110 @@ U0 NyaWebNoNet()
 	else
 		"$$RED$$The network card did not get an address (DHCP).$$FG$$\n"
 		"Check the cable or the virtual machine network, then try again.\n";
+}
+
+//---------------- Network app (top bar applet) ----------------
+
+Bool nya_netapp_busy = FALSE;
+
+#define NETAPP_BTN_W	120
+#define NETAPP_BTN_H	26
+
+U0 NyaNetAppDraw(CTask *task, CDC *dc)
+{
+	I64 w = task->pix_width, h = task->pix_height, ip, bx = (w - NETAPP_BTN_W) / 2, by = h - 44;
+	U8 st[64];
+
+	dc->color = WHITE;
+	GrRect(dc, 0, 0, w, h);
+	if (nya_net_up)
+		NyaWifiIcon(dc, w / 2, 70, 8, BLUE);
+	else
+		NyaWifiIcon(dc, w / 2, 70, 8, LTGRAY);
+	if (nya_netapp_busy)
+	{
+		StrCopy(st, "Connecting...");
+		dc->color = BLUE;
+	}
+	else if (nya_net_up)
+	{
+		StrCopy(st, "Connected");
+		dc->color = GREEN;
+	}
+	else if (nya_net_state == -1)
+	{
+		StrCopy(st, "No network card");
+		dc->color = RED;
+	}
+	else
+	{
+		StrCopy(st, "Not connected");
+		dc->color = DKGRAY;
+	}
+	NyaBigText(dc, (w - StrLen(st) * FONT_WIDTH * 2) / 2, 92, 2, st);
+	dc->color = BLACK;
+	if (nya_net_up)
+	{
+		ip = CallExtStr("NyaNetIP");
+		StrPrint(st, "Address: %d.%d.%d.%d", ip >> 24 & 255, ip >> 16 & 255, ip >> 8 & 255, ip & 255);
+		GrPrint(dc, (w - StrLen(st) * FONT_WIDTH) / 2, 122, "%s", st);
+		GrPrint(dc, (w - 30 * FONT_WIDTH) / 2, 138, "Open Web in the top bar to go.");
+	}
+	else if (nya_net_state == -1)
+	{
+		GrPrint(dc, 12, 122, "Nya OS needs a wired card:");
+		GrPrint(dc, 12, 134, "PCnet, Intel E1000 or RTL8139.");
+		GrPrint(dc, 12, 146, "In a VM, pick a PCnet card.");
+	}
+	else if (!nya_netapp_busy)
+	{
+		GrPrint(dc, (w - 26 * FONT_WIDTH) / 2, 122, "Click Connect to go online.");
+		GrPrint(dc, 12, 140, "In a virtual machine, Nya OS uses");
+		GrPrint(dc, 12, 152, "your PC's Wi-Fi or cable for you.");
+	}
+	if (nya_net_up || nya_net_state == -1)
+		NyaBtnDraw(dc, bx, by, NETAPP_BTN_W, NETAPP_BTN_H, "Close", LTGRAY, BLACK);
+	else if (!nya_netapp_busy)
+		NyaBtnDraw(dc, bx, by, NETAPP_BTN_W, NETAPP_BTN_H, "Connect", BLUE, WHITE);
+}
+
+public U0 NyaNetApp()
+{//Network window, opened from the signal icon in the top bar. Esc closes it.
+	I64 code, a1, a2, bx, by;
+
+	if (!NyaNetCardFound)
+		nya_net_state = -1;
+	NyaAppStart("Network", 40, 28, &NyaNetAppDraw);
+	Fs->text_attr = WHITE << 4 + WHITE; //Hide the text messages behind the drawing
+	while (TRUE)
+	{
+		code = MessageGet(&a1, &a2, 1 << MESSAGE_KEY_DOWN | 1 << MESSAGE_MS_L_DOWN);
+		if (code == MESSAGE_KEY_DOWN)
+		{
+			if (a1 == CH_ESC || a1 == CH_SHIFT_ESC)
+				break;
+			if (a1 != '\n')
+				goto na_next;
+		}
+		else
+		{
+			bx = (Fs->pix_width - NETAPP_BTN_W) / 2;
+			by = Fs->pix_height - 44;
+			if (!NyaIn(a1, a2, bx, by, NETAPP_BTN_W, NETAPP_BTN_H))
+				goto na_next;
+		}
+		if (nya_net_up || nya_net_state == -1)
+			break;
+		nya_netapp_busy = TRUE;
+		NyaNetUp;
+		nya_netapp_busy = FALSE;
+		DocClear;
+		WinToTop;
+		WinFocus;
+na_next:
+		a1 = 0;
+	}
+	NyaAppEnd;
 }
 
 U0 NyaWebPending()

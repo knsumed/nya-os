@@ -24,6 +24,11 @@ I64 NyaNetAddr()
 	return ipv4_globals.local_ip != 0;
 }
 
+I64 NyaNetIP()
+{//This computer's address, host byte order (10.0.2.15 = 0x0A00020F).
+	return ipv4_globals.local_ip;
+}
+
 //---------------- Text buffer ----------------
 
 class CWebOut
@@ -329,7 +334,7 @@ U8 *NyaHttpGet(U8 *url, I64 *_len, I64 *_status, U8 **_loc, I64 *_kind)
 	}
 	if (port != 80)
 		StrPrint(host + StrLen(host), ":%d", port);
-	req = MStrPrint("GET %s HTTP/1.0\r\nHost: %s\r\n"
+	req = MStrPrint("GET %s HTTP/1.1\r\nHost: %s\r\n"
 				"User-Agent: Mozilla/3.0 (compatible; NyaWeb/0.2; Nya OS)\r\n"
 				"Accept: text/html, text/plain, */*\r\nConnection: close\r\n\r\n", path, host);
 	TCPSocketSendString(sock, req);
@@ -1253,6 +1258,14 @@ public U0 NyaWebGo(U8 *input, Bool push=TRUE)
 			}
 		}
 		Free(loc);
+		if (status == 426 && StrIMatch("frogfind.com", url) == NULL)
+		{//The site wants https only: get it through FrogFind
+			nu = NyaWebViaFrog(url);
+			Free(data);
+			Free(url);
+			url = nu;
+			goto wg_again;
+		}
 		DocClear;
 		if (!data)
 		{
