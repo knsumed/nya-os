@@ -40,3 +40,4 @@
 /config/hooks/normal/*.hook.binary
 /config/package-lists/live.list.chroot
 __pycache__/
+chroot.*
