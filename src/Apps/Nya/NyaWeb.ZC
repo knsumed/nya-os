@@ -234,7 +234,7 @@ U0 NyaWebBarDraw(CDC *dc, CCtrl *c)
 	U8		 st[256];
 
 	task->scroll_x = 0;
-	task->scroll_y = WEB_BAR_H; //Page text starts under the bar
+	task->scroll_y = 0; //Drawing adds scroll_y: draw the bar at the very top
 	mx = mouse.pos.x - task->pix_left;
 	my = mouse.pos.y - task->pix_top;
 	if (!(0 <= my < WEB_BAR_H))
@@ -343,6 +343,7 @@ U0 NyaWebBarDraw(CDC *dc, CCtrl *c)
 		NyaPill(dc, x, cy - 13, WEB_GO_W, 26, LTBLUE);
 	dc->color = BLUE;
 	GrPrint(dc, x + (WEB_GO_W - 2 * FONT_WIDTH) / 2, cy - 4, "Go");
+	task->scroll_y = WEB_BAR_H; //Page text starts under the bar
 }
 
 U0 NyaWebBarUpdate(CCtrl *c)
