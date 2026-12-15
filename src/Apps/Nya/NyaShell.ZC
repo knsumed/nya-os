@@ -191,7 +191,6 @@ public U0 NyaLock()
 {//Lock the screen until the password is typed.
 	I64  code, a1, a2, l;
 	U8	*pass = NyaPassGet;
-	CTask *task;
 
 	if (!pass)
 	{

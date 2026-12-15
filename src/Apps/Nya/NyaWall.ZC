@@ -271,6 +271,8 @@ public U0 NyaWallSet(I64 style)
 
 	nya_wall_style = ClampI64(style, 0, NYA_WALLS_NUM - 1);
 	StrPrint(buf, "%d\n", nya_wall_style);
+	if (!DriveIsWritable('~'))
+		return; //Live mode: change it for now, nothing saved
 	try
 	{
 		FileWrite("~/Wallpaper.TXT", buf, StrLen(buf));

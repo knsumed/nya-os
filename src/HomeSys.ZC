@@ -17,6 +17,7 @@ U0 UserStartUp()
 	LBts(&Fs->display_flags, DISPLAYf_SHOW);
 	WinToTop;
 	WinZBufUpdate;
+	AutoComplete; //Off, less clutter. Alt+a turns it on.
 	CallExtStr("NyaWelcome");
 }
 

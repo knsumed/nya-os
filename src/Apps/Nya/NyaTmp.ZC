@@ -50,7 +50,7 @@ public Bool NyaPkgInstalled(I64 i)
 	U8	*st;
 	Bool res;
 
-	if (!(0 <= i < NYA_PKGS_NUM))
+	if (!(0 <= i < NYA_PKGS_NUM) || !IsDir("~/Packages"))
 		return FALSE;
 	st = MStrPrint("~/Packages/%s/Run.ZC", nya_pkg_name[i]);
 	res = FileFind(st);
