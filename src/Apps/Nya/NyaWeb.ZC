@@ -42,7 +42,7 @@ public Bool NyaNetUp()
 	for (i = 0; i < 3 && !CallExtStr("NyaNetAddr"); i++)
 	{
 		"Getting an address (DHCP)...\n";
-		Sys("NetConfigure;");
+		CallExtStr("NetConfigure"); //In this task: it waits for the answer
 	}
 	if (CallExtStr("NyaNetAddr"))
 	{
@@ -51,6 +51,7 @@ public Bool NyaNetUp()
 		return TRUE;
 	}
 	nya_net_state = -2;
+	Sys("LBts(&net_log_task->display_flags, DISPLAYf_SHOW);"); //Show the details
 	return FALSE;
 }
 

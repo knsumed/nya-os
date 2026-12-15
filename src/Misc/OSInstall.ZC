@@ -567,6 +567,13 @@ Bool DoInstall(Bool prompt_reboot)
 	return res;
 }
 
+Bool OSInstall(Bool prompt_reboot=TRUE)
+{//Advanced installer: partition by hand, upgrade, choose the boot loader.
+	DoInstructions;
+
+	return DoInstall(prompt_reboot);
+}
+
 U0 NyaInstallStep(I64 n, U8 *msg)
 {
 	"\n$$BLUE$$Step %d of 3:$$FG$$ %s\n", n, msg;
@@ -666,13 +673,4 @@ Bool NyaInstall(Bool prompt_reboot=TRUE)
 	return TRUE;
 }
 
-Bool OSInstall(Bool prompt_reboot=TRUE)
-{//Advanced installer: partition by hand, upgrade, choose the boot loader.
-	DoInstructions;
-
-	return DoInstall(prompt_reboot);
-}
-
-#if __CMD_LINE__
-NyaInstall(TRUE);
-#endif
+//RunFile() calls the last function of this file: NyaInstall.
