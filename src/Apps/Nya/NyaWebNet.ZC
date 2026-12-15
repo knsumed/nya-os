@@ -1174,15 +1174,9 @@ U0 NyaWebLinksClear()
 }
 
 U0 NyaWebHeader(U8 *url)
-{
+{//The address goes in the search box of the top bar.
 	"$$WW,1$$";
-	"$$MA,\"< Back\",LM=\"back\\n\"$$  "
-	"$$MA,\"Home\",LM=\"web\\n\"$$  "
-	"$$MA,\"Go to / Search\",LM=\"NyaWebAsk;\\n\"$$  "
-	"$$MA,\"Reload\",LM=\"NyaWebReload;\\n\"$$  $$FG,BLUE$$";
-	NyaPutEsc(url);
-	"$$FG$$\n----------------------------------------"
-	"----------------------------------------\n\n";
+	NyaWebBarStr(nya_web_bar_url, url, 250);
 }
 
 U0 NyaWebHome()
@@ -1191,22 +1185,22 @@ U0 NyaWebHome()
 
 	DocClear;
 	NyaWebHeader("Home");
+	"\n$$FG,BLUE$$$$TX+CX,\"Nya Web\"$$$$FG$$\n";
+	"$$FG,DKGRAY$$$$TX+CX,\"Click the white box above and type what you want.\"$$$$FG$$\n\n\n";
+	"$$FG,BLUE$$  Good sites to start$$FG$$\n\n";
 	i = NyaLinkAdd(WEB_FROG);
-	"$$FG,BLUE$$Nya Web$$FG$$  -  a small, simple web browser\n\n";
-	"  $$MA,\"[ Search the web ]\",LM=\"NyaWebAsk;\\n\"$$\n\n";
-	"Simple sites that work well:\n\n";
-	"  * $$MA,\"FrogFind\",LM=\"NyaWebLink(%d);\\n\"$$ - search, and any website made simple\n", i;
+	"    $$MA,\"FrogFind\",LM=\"NyaWebLink(%d);\\n\"$$      search the web\n\n", i;
 	i = NyaLinkAdd("http://68k.news");
-	"  * $$MA,\"68k.news\",LM=\"NyaWebLink(%d);\\n\"$$ - world news in plain text\n", i;
+	"    $$MA,\"68k.news\",LM=\"NyaWebLink(%d);\\n\"$$      world news\n\n", i;
 	i = NyaLinkAdd("https://en.wikipedia.org/wiki/TempleOS");
-	"  * $$MA,\"Wikipedia: TempleOS\",LM=\"NyaWebLink(%d);\\n\"$$\n", i;
+	"    $$MA,\"Wikipedia\",LM=\"NyaWebLink(%d);\\n\"$$     the TempleOS page\n\n", i;
 	i = NyaLinkAdd("http://example.com");
-	"  * $$MA,\"example.com\",LM=\"NyaWebLink(%d);\\n\"$$\n\n", i;
-	"How to use it:\n"
-	"  * Click a link to open it. $$FG,BLUE$$< Back$$FG$$ goes back.\n"
-	"  * In a terminal: $$GREEN$$web example.com$$FG$$ or $$GREEN$$web cat videos$$FG$$ (search).\n"
-	"  * Secure sites (https) open through FrogFind, which makes them simple.\n"
-	"  * Text and links only: no pictures, no videos, no JavaScript.\n";
+	"    $$MA,\"example.com\",LM=\"NyaWebLink(%d);\\n\"$$   a tiny test page\n\n\n", i;
+	"$$FG,BLUE$$  Good to know$$FG$$\n\n"
+	"    Buttons at the top: back, reload, home.\n"
+	"    Words search the web; an address opens the site.\n"
+	"    https sites open through FrogFind, which makes them simple.\n"
+	"    Text and links only: no pictures, videos or JavaScript.\n";
 	StrCopy(Fs->task_title, "Nya Web");
 }
 
@@ -1228,6 +1222,12 @@ U0 NyaWebShow(U8 *url, U8 *data, I64 len, I64 kind)
 		NyaHtml(&r, data, len);
 	DocClear;
 	NyaWebHeader(url);
+	if (r.title_len)
+	{
+		"\n$$FG,BLUE$$";
+		NyaPutEsc(r.title);
+		"$$FG$$\n\n";
+	}
 	"%s\n", r.o.buf;
 	if (r.title_len)
 		StrPrint(Fs->task_title, "Web: %s", r.title);
@@ -1313,7 +1313,10 @@ public U0 NyaWebGo(U8 *input, Bool push=TRUE)
 		NyaPutEsc(url);
 		"\n";
 		StrCopy(Fs->task_title, "Nya Web - loading...");
+		NyaWebBarStr(nya_web_bar_url, url, 250);
+		nya_web_loading = TRUE;
 		data = NyaHttpGet(url, &len, &status, &loc, &kind);
+		nya_web_loading = FALSE;
 		if (300 <= status < 400 && loc)
 		{
 			nu = NyaUrlAbs(url, loc);

@@ -191,6 +191,258 @@ U0 NyaWebPending()
 		CallExtStr("NyaWebGo", "", TRUE);
 }
 
+//---------------- Browser top bar ----------------
+//Back, reload and home buttons and a search box, fixed at the top of the
+//window. The page is drawn under it (scroll_y moves the text down).
+
+#define WEB_BAR_H		40
+#define WEB_BTN_D		26
+#define WEB_BOX_X		108
+#define WEB_GO_W		48
+
+U8		nya_web_bar_url[256];	//Address shown in the box
+U8		nya_web_edit[256];		//What you are typing
+Bool	nya_web_editing	= FALSE;
+Bool	nya_web_loading	= FALSE;
+I64		nya_web_edit_cmd = 0;	//1=go 2=cancel, set by a click on the bar
+
+U0 NyaWebBarStr(U8 *dst, U8 *src, I64 max, Bool tail=FALSE)
+{//Copy at most max characters, keeping the end if tail.
+	I64 n = StrLen(src);
+
+	if (n > max && max > 3)
+	{
+		if (tail)
+		{
+			StrCopy(dst, "...");
+			StrCopy(dst + 3, src + n - (max - 3));
+		}
+		else
+		{
+			MemCopy(dst, src, max - 3);
+			StrCopy(dst + max - 3, "...");
+		}
+	}
+	else
+		StrCopy(dst, src);
+}
+
+U0 NyaWebBarDraw(CDC *dc, CCtrl *c)
+{
+	CTask	*task = c->win_task;
+	I64		 w = task->pix_width, mx, my, cy = WEB_BAR_H / 2, x, i, box_w, max, fill;
+	U8		 st[256];
+
+	task->scroll_x = 0;
+	task->scroll_y = WEB_BAR_H; //Page text starts under the bar
+	mx = mouse.pos.x - task->pix_left;
+	my = mouse.pos.y - task->pix_top;
+	if (!(0 <= my < WEB_BAR_H))
+		mx = -1000;
+
+	dc->color = BLUE;
+	GrRect(dc, 0, 0, w, WEB_BAR_H);
+	dc->color = LTBLUE;
+	GrRect(dc, 0, WEB_BAR_H - 2, w, 2);
+
+	//Round buttons: back, reload, home
+	for (i = 0; i < 3; i++)
+	{
+		x = 8 + i * 32 + WEB_BTN_D / 2;
+		if (mx - (x - WEB_BTN_D / 2) >= 0 && mx - (x - WEB_BTN_D / 2) < WEB_BTN_D)
+			fill = WHITE;
+		else
+			fill = LTBLUE;
+		dc->color = fill;
+		GrFillCircle(dc, x, cy, 0, WEB_BTN_D);
+		dc->color = BLUE;
+		if (i == 0)
+		{//Arrow
+			GrLine(dc, x - 6, cy, x + 6, cy);
+			GrLine(dc, x - 6, cy + 1, x + 6, cy + 1);
+			GrLine(dc, x - 6, cy, x - 1, cy - 5);
+			GrLine(dc, x - 6, cy + 1, x - 1, cy + 6);
+			GrLine(dc, x - 5, cy, x, cy - 5);
+			GrLine(dc, x - 5, cy + 1, x, cy + 6);
+		}
+		else if (i == 1)
+		{//Circle arrow
+			GrCircle(dc, x, cy, 6);
+			GrCircle(dc, x, cy, 5);
+			dc->color = fill;
+			GrRect(dc, x + 1, cy - 7, 7, 6);
+			dc->color = BLUE;
+			GrLine(dc, x + 1, cy - 6, x + 6, cy - 6);
+			GrLine(dc, x + 6, cy - 6, x + 6, cy - 1);
+			GrLine(dc, x + 2, cy - 5, x + 5, cy - 2);
+		}
+		else
+		{//House
+			GrLine(dc, x - 7, cy, x, cy - 7);
+			GrLine(dc, x, cy - 7, x + 7, cy);
+			GrLine(dc, x - 7, cy + 1, x, cy - 6);
+			GrLine(dc, x, cy - 6, x + 7, cy + 1);
+			GrRect(dc, x - 5, cy, 2, 7);
+			GrRect(dc, x + 4, cy, 2, 7);
+			GrRect(dc, x - 5, cy + 6, 11, 2);
+			GrRect(dc, x - 1, cy + 2, 3, 5);
+		}
+	}
+
+	//Search box
+	box_w = w - WEB_BOX_X - WEB_GO_W - 16;
+	if (nya_web_editing)
+		NyaPill(dc, WEB_BOX_X - 2, cy - 15, box_w + 4, 30, YELLOW);
+	NyaPill(dc, WEB_BOX_X, cy - 13, box_w, 26, WHITE);
+	dc->color = DKGRAY;
+	GrCircle(dc, WEB_BOX_X + 17, cy - 2, 5);
+	GrLine(dc, WEB_BOX_X + 21, cy + 2, WEB_BOX_X + 25, cy + 6);
+	GrLine(dc, WEB_BOX_X + 21, cy + 3, WEB_BOX_X + 24, cy + 6);
+	max = (box_w - 48) / FONT_WIDTH;
+	x = WEB_BOX_X + 34;
+	if (nya_web_editing)
+	{
+		NyaWebBarStr(st, nya_web_edit, max - 1, TRUE);
+		dc->color = BLACK;
+		if (*st)
+			GrPrint(dc, x, cy - 4, "%s", st);
+		else
+		{
+			dc->color = LTGRAY;
+			GrPrint(dc, x + FONT_WIDTH, cy - 4, "Type words to search, or an address");
+		}
+		if (counts.jiffies / 300 & 1)
+			dc->color = BLUE;
+		else
+			dc->color = WHITE;
+		GrRect(dc, x + StrLen(st) * FONT_WIDTH, cy - 6, 2, 12);
+	}
+	else if (nya_web_loading)
+	{
+		dc->color = BLUE;
+		NyaWebBarStr(st, nya_web_bar_url, max - 11);
+		GrPrint(dc, x, cy - 4, "Loading  %s", st);
+	}
+	else if (*nya_web_bar_url && StrCompare(nya_web_bar_url, "Home"))
+	{
+		dc->color = BLACK;
+		NyaWebBarStr(st, nya_web_bar_url, max);
+		GrPrint(dc, x, cy - 4, "%s", st);
+	}
+	else
+	{
+		dc->color = DKGRAY;
+		GrPrint(dc, x, cy - 4, "Search the web or type an address");
+	}
+
+	//Go button
+	x = w - WEB_GO_W - 8;
+	if (x <= mx < x + WEB_GO_W)
+		NyaPill(dc, x, cy - 13, WEB_GO_W, 26, WHITE);
+	else
+		NyaPill(dc, x, cy - 13, WEB_GO_W, 26, LTBLUE);
+	dc->color = BLUE;
+	GrPrint(dc, x + (WEB_GO_W - 2 * FONT_WIDTH) / 2, cy - 4, "Go");
+}
+
+U0 NyaWebBarUpdate(CCtrl *c)
+{
+	c->left		= 0;
+	c->top		= 0;
+	c->right	= c->win_task->pix_width - 1;
+	c->bottom	= WEB_BAR_H - 1;
+}
+
+U0 NyaWebBarClick(CCtrl *c, I64 x, I64, Bool down)
+{//Runs in the window manager: send the command to the browser window.
+	CTask	*task = c->win_task;
+	I64		 w = task->pix_width;
+
+	if (down)
+		return;
+	if (nya_web_editing)
+	{
+		if (x >= w - WEB_GO_W - 8)
+			nya_web_edit_cmd = 1;
+		else if (x < WEB_BOX_X)
+			nya_web_edit_cmd = 2;
+		return;
+	}
+	if (nya_web_loading)
+		return;
+	if (x < 8 + 32 - 3)
+		XTalk(task, "NyaWebBack;\n");
+	else if (x < 8 + 64 - 3)
+		XTalk(task, "NyaWebDoReload;\n");
+	else if (x < WEB_BOX_X - 3)
+		XTalk(task, "NyaWeb(\"\");\n");
+	else
+		XTalk(task, "NyaWebSearchBar;\n");
+}
+
+U0 NyaWebBarNew()
+{
+	CCtrl *c = CAlloc(sizeof(CCtrl));
+
+	c->win_task				= Fs;
+	c->flags				= CTRLF_SHOW | CTRLF_CAPTURE_LEFT_MS;
+	c->type					= CTRLT_GENERIC;
+	c->draw_it				= &NyaWebBarDraw;
+	c->left_click			= &NyaWebBarClick;
+	c->update_derived_vals	= &NyaWebBarUpdate;
+	QueueInsert(c, Fs->last_ctrl);
+	TaskDerivedValsUpdate(Fs);
+}
+
+public U0 NyaWebSearchBar()
+{//Type in the search box. Enter or Go: open. Esc or a click elsewhere: cancel.
+	I64		code, a1, a2, l;
+	Bool	go = FALSE;
+
+	*nya_web_edit = 0;
+	nya_web_edit_cmd = 0;
+	nya_web_editing = TRUE;
+	while (nya_web_editing)
+	{
+		l = StrLen(nya_web_edit);
+		if (nya_web_edit_cmd)
+		{
+			go = nya_web_edit_cmd == 1;
+			nya_web_editing = FALSE;
+		}
+		else if (code = MessageScan(&a1, &a2, 1 << MESSAGE_KEY_DOWN | 1 << MESSAGE_MS_L_DOWN))
+		{
+			if (code == MESSAGE_MS_L_DOWN)
+				nya_web_editing = FALSE; //Click on the page
+			else if (a1 == '\n')
+			{
+				go = TRUE;
+				nya_web_editing = FALSE;
+			}
+			else if (a1 == CH_ESC || a1 == CH_SHIFT_ESC)
+				nya_web_editing = FALSE;
+			else if (a1 == CH_BACKSPACE)
+			{
+				if (l)
+					nya_web_edit[l - 1] = 0;
+			}
+			else if (CH_SPACE <= a1 < 127 && l < 250)
+			{
+				nya_web_edit[l] = a1;
+				nya_web_edit[l + 1] = 0;
+			}
+		}
+		else
+			Sleep(20);
+	}
+	MessageGet(,, 1 << MESSAGE_KEY_UP);
+	if (go && *nya_web_edit)
+	{
+		nya_web_pending = StrNew(nya_web_edit, sys_task);
+		NyaWebPending;
+	}
+}
+
 public U0 NyaWebStart()
 {//Make the current terminal the browser window.
 	nya_web_task = Fs;
@@ -198,6 +450,8 @@ public U0 NyaWebStart()
 	DocClear;
 	NyaAppWin("Nya Web", TEXT_COLS - 16, TEXT_ROWS - 14);
 	Fs->text_attr = WHITE << 4 + BLACK;
+	*nya_web_bar_url = 0;
+	NyaWebBarNew;
 	NyaWebPending;
 }
 
@@ -223,6 +477,12 @@ public U0 NyaWeb(U8 *url="")
 	}
 	else
 		NyaWebWin(url);
+}
+
+public U0 NyaWebDoReload()
+{
+	if (Fs == nya_web_task && NyaNetUp)
+		CallExtStr("NyaWebReload");
 }
 
 public U0 NyaWebBack()

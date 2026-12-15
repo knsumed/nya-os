@@ -120,6 +120,13 @@ sleep 30
 shot 13b-web-https
 sleep 60
 shot 13d-web-https-later
+# The search box in the top bar
+type_text "NyaWebSearchBar;"
+sleep 2
+shot 13e-web-searchbox
+type_text "68k.news"
+sleep 25
+shot 13f-web-searchbox-go
 type_text "network"
 sleep 4
 shot 13c-network-connected
