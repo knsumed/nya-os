@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install Nya OS
+Comment=Install Nya OS on this computer's disk
+Exec=nya-welcome
+TryExec=calamares
+Icon=system-software-install
+Categories=System;

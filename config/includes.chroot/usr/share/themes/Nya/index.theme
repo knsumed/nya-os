@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Nya
+Comment=TempleOS colours: blue, white, cyan and yellow
+
+[X-GNOME-Metatheme]
+GtkTheme=Nya
+MetacityTheme=Nya
+IconTheme=Adwaita

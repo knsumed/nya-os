@@ -1,0 +1,10 @@
+#!/bin/sh
+# Runs once for each user, at their first login: puts the Nya wallpaper on
+# every screen. After that the user's own choice is kept.
+flag="$HOME/.config/nya/first-login-done"
+[ -f "$flag" ] && exit 0
+sleep 3
+wallpaper /usr/share/backgrounds/nya/sword-and-scales.png && {
+	mkdir -p "$(dirname "$flag")"
+	touch "$flag"
+}

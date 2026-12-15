@@ -1,0 +1,16 @@
+{
+  "policies": {
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisablePocket": true,
+    "DontCheckDefaultBrowser": true,
+    "OverrideFirstRunPage": "",
+    "Homepage": { "StartPage": "homepage", "URL": "https://duckduckgo.com/" },
+    "FirefoxHome": { "SponsoredTopSites": false, "SponsoredPocket": false, "Pocket": false, "Highlights": false },
+    "Preferences": {
+      "browser.uidensity": { "Value": 1, "Status": "default" },
+      "browser.tabs.inTitlebar": { "Value": 0, "Status": "default" },
+      "browser.toolbars.bookmarks.visibility": { "Value": "never", "Status": "default" }
+    }
+  }
+}

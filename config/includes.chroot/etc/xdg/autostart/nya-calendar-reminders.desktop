@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Calendar reminders
+Exec=/usr/local/bin/nya-calendar --reminders
+NoDisplay=true
+OnlyShowIn=XFCE;

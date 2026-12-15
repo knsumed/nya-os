@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Administrator password prompt
+Exec=/usr/bin/lxpolkit
+NoDisplay=true
+OnlyShowIn=XFCE;

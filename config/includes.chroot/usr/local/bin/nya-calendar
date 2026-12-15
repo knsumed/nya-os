@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""Nya Calendar: day, week and month views with on-screen reminders.
+
+Events live in ~/.local/share/nya/calendar.json (the Nya calendar format).
+  nya-calendar              open the calendar
+  nya-calendar --reminders  run in the background and show reminders
+"""
+import calendar as cal
+import datetime as dt
+import json
+import os
+import subprocess
+import sys
+import time
+import uuid
+
+DATA_DIR = os.path.expanduser("~/.local/share/nya")
+DATA = os.path.join(DATA_DIR, "calendar.json")
+SENT = os.path.join(DATA_DIR, "reminders-sent.json")
+BLUE, WHITE, PALE, INK, MUTED, YELLOW, LINE = "#0000AA", "#FFFFFF", "#F4F4FF", "#10104A", "#55557A", "#FFFF55", "#D6D6EE"
+SANS, MONO = ("Inter", 11), ("JetBrains Mono", 10)
+
+
+# ---------- storage ----------
+def load():
+    try:
+        with open(DATA, encoding="utf-8") as fh:
+            return json.load(fh).get("events", [])
+    except (OSError, ValueError):
+        return []
+
+
+def save(events):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp = DATA + ".new"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump({"format": "nya-calendar", "version": 1, "events": events}, fh, indent=1)
+    os.replace(tmp, DATA)
+
+
+def on_day(events, day):
+    iso = day.isoformat()
+    return sorted((e for e in events if e["date"] == iso), key=lambda e: e.get("time") or "")
+
+
+def start_of(e):
+    t = e.get("time") or "08:00"
+    return dt.datetime.fromisoformat(f"{e['date']}T{t}")
+
+
+# ---------- reminders ----------
+def due_reminders(events, sent, now):
+    """Events whose reminder time has come and which were not shown yet."""
+    out = []
+    for e in events:
+        try:
+            start = start_of(e)
+        except ValueError:
+            continue
+        before = int(e.get("remind", 15))
+        if before < 0:
+            continue
+        key = f"{e['id']}@{e['date']}T{e.get('time', '')}"
+        if key in sent:
+            continue
+        if start - dt.timedelta(minutes=before) <= now < start + dt.timedelta(minutes=30):
+            out.append((key, e))
+    return out
+
+
+def reminder_loop():
+    while True:
+        try:
+            with open(SENT, encoding="utf-8") as fh:
+                sent = set(json.load(fh))
+        except (OSError, ValueError):
+            sent = set()
+        now = dt.datetime.now()
+        for key, e in due_reminders(load(), sent, now):
+            when = e.get("time") or "today"
+            subprocess.run(["notify-send", "-a", "Calendar", "-i", "x-office-calendar",
+                            f"{e['title']}", f"{when} · {e['date']}"], check=False)
+            sent.add(key)
+            os.makedirs(DATA_DIR, exist_ok=True)
+            with open(SENT, "w", encoding="utf-8") as fh:
+                json.dump(sorted(sent)[-500:], fh)
+        time.sleep(30)
+
+
+# ---------- window ----------
+def run_app():
+    import tkinter as tk
+
+    class App(tk.Tk):
+        def __init__(self):
+            super().__init__()
+            self.title("Calendar")
+            self.geometry("900x620")
+            self.configure(bg=WHITE)
+            self.view = "month"
+            self.day = dt.date.today()
+            self.events = load()
+
+            bar = tk.Frame(self, bg=WHITE)
+            bar.pack(fill="x", padx=10, pady=8)
+            self.btn(bar, "‹", lambda: self.step(-1)).pack(side="left")
+            self.btn(bar, "Today", self.today).pack(side="left", padx=4)
+            self.btn(bar, "›", lambda: self.step(1)).pack(side="left")
+            self.heading = tk.Label(bar, text="", font=("Inter", 16, "bold"), fg=BLUE, bg=WHITE)
+            self.heading.pack(side="left", padx=14)
+            self.btn(bar, "+ New event", self.new_event, primary=True).pack(side="right")
+            self.view_btns = {}
+            for v in ("month", "week", "day"):
+                b = self.btn(bar, v.capitalize(), lambda v=v: self.set_view(v))
+                b.pack(side="right", padx=2)
+                self.view_btns[v] = b
+            self.body = tk.Frame(self, bg=WHITE)
+            self.body.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+            self.bind("<Left>", lambda e: self.step(-1))
+            self.bind("<Right>", lambda e: self.step(1))
+            self.bind("<Control-n>", lambda e: self.new_event())
+            self.draw()
+
+        def btn(self, parent, text, cmd, primary=False):
+            return tk.Button(parent, text=text, command=cmd, font=SANS, relief="solid", bd=1, padx=10, pady=2,
+                             bg=BLUE if primary else WHITE, fg=WHITE if primary else BLUE, activebackground=YELLOW)
+
+        def set_view(self, v):
+            self.view = v
+            self.draw()
+
+        def today(self):
+            self.day = dt.date.today()
+            self.draw()
+
+        def step(self, n):
+            if self.view == "day":
+                self.day += dt.timedelta(days=n)
+            elif self.view == "week":
+                self.day += dt.timedelta(weeks=n)
+            else:
+                m = self.day.month - 1 + n
+                y = self.day.year + m // 12
+                self.day = dt.date(y, m % 12 + 1, 1)
+            self.draw()
+
+        def draw(self):
+            for w in self.body.winfo_children():
+                w.destroy()
+            for v, b in self.view_btns.items():
+                b.configure(bg=BLUE if v == self.view else WHITE, fg=WHITE if v == self.view else BLUE)
+            getattr(self, "draw_" + self.view)()
+
+        def draw_month(self):
+            self.heading.config(text=self.day.strftime("%B %Y"))
+            grid = self.body
+            for i, name in enumerate(("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")):
+                tk.Label(grid, text=name, font=("Inter", 10), fg=MUTED, bg=WHITE).grid(row=0, column=i, sticky="w", padx=4)
+                grid.columnconfigure(i, weight=1, uniform="c")
+            weeks = cal.Calendar(firstweekday=0).monthdatescalendar(self.day.year, self.day.month)
+            for r, week in enumerate(weeks, start=1):
+                grid.rowconfigure(r, weight=1, uniform="r")
+                for c, d in enumerate(week):
+                    inside = d.month == self.day.month
+                    is_today = d == dt.date.today()
+                    cell = tk.Frame(grid, bg=YELLOW if is_today else (WHITE if inside else PALE),
+                                    highlightbackground=BLUE if is_today else LINE, highlightthickness=1)
+                    cell.grid(row=r, column=c, sticky="nsew", padx=1, pady=1)
+                    tk.Label(cell, text=str(d.day), font=("Inter", 10, "bold"), bg=cell["bg"],
+                             fg=INK if inside else "#9999B8").pack(anchor="w", padx=4)
+                    for e in on_day(self.events, d)[:3]:
+                        tk.Label(cell, text=f"{e.get('time') or ''} {e['title']}".strip(), font=("Inter", 9),
+                                 fg=BLUE, bg=cell["bg"], anchor="w").pack(fill="x", padx=4)
+                    for w in [cell] + cell.winfo_children():
+                        w.bind("<Button-1>", lambda e, d=d: self.open_day(d))
+
+        def open_day(self, d):
+            self.day, self.view = d, "day"
+            self.draw()
+
+        def draw_week(self):
+            start = self.day - dt.timedelta(days=self.day.weekday())
+            end = start + dt.timedelta(days=6)
+            self.heading.config(text=f"{start:%d %b} – {end:%d %b %Y}")
+            for i in range(7):
+                d = start + dt.timedelta(days=i)
+                row = tk.Frame(self.body, bg=YELLOW if d == dt.date.today() else WHITE,
+                               highlightbackground=LINE, highlightthickness=1)
+                row.pack(fill="both", expand=True, pady=1)
+                tk.Label(row, text=d.strftime("%a %d"), width=8, anchor="w", font=MONO, fg=MUTED,
+                         bg=row["bg"]).pack(side="left", padx=8)
+                evs = on_day(self.events, d)
+                text = "    ".join(f"{e.get('time') or 'all day'}  {e['title']}" for e in evs) or "—"
+                tk.Label(row, text=text, anchor="w", font=SANS, fg=BLUE if evs else "#9999B8",
+                         bg=row["bg"]).pack(side="left", fill="x")
+                row.bind("<Button-1>", lambda e, d=d: self.open_day(d))
+
+        def draw_day(self):
+            self.heading.config(text=self.day.strftime("%A %d %B %Y"))
+            evs = on_day(self.events, self.day)
+            allday = [e for e in evs if not e.get("time")]
+            for e in allday:
+                self.event_row(self.body, "all day", e)
+            for h in range(7, 22):
+                hour = f"{h:02d}:"
+                row = tk.Frame(self.body, bg=WHITE, highlightbackground=LINE, highlightthickness=1)
+                row.pack(fill="both", expand=True)
+                tk.Label(row, text=f"{h:02d}:00", width=7, font=MONO, fg=MUTED, bg=WHITE).pack(side="left", padx=6)
+                for e in evs:
+                    if (e.get("time") or "").startswith(hour):
+                        self.event_row(row, e["time"], e, inline=True)
+                row.bind("<Double-Button-1>", lambda ev, h=h: self.new_event(f"{h:02d}:00"))
+
+        def event_row(self, parent, when, e, inline=False):
+            box = tk.Frame(parent, bg=BLUE)
+            box.pack(side="left" if inline else "top", fill="x" if not inline else None, padx=4, pady=2)
+            tk.Label(box, text=f"{when}  {e['title']}  ·  remind {e.get('remind', 15)} min", fg=WHITE,
+                     bg=BLUE, font=SANS).pack(side="left", padx=8)
+            tk.Button(box, text="Edit", command=lambda: self.new_event(event=e), relief="flat", bg=BLUE,
+                      fg=YELLOW, font=("Inter", 9)).pack(side="left")
+            tk.Button(box, text="Delete", command=lambda: self.delete(e), relief="flat", bg=BLUE,
+                      fg=YELLOW, font=("Inter", 9)).pack(side="left", padx=(0, 4))
+
+        def delete(self, e):
+            self.events = [x for x in self.events if x["id"] != e["id"]]
+            save(self.events)
+            self.draw()
+
+        def new_event(self, at_time="", event=None):
+            win = tk.Toplevel(self)
+            win.title("Edit event" if event else "New event")
+            win.configure(bg=WHITE, padx=16, pady=14)
+            win.transient(self)
+            fields = {}
+            values = {
+                "Title": event["title"] if event else "",
+                "Date (YYYY-MM-DD)": event["date"] if event else self.day.isoformat(),
+                "Time (HH:MM, empty = all day)": (event.get("time") or "") if event else at_time,
+                "Remind minutes before": str(event.get("remind", 15)) if event else "15",
+            }
+            for r, (label, val) in enumerate(values.items()):
+                tk.Label(win, text=label, font=("Inter", 10), fg=MUTED, bg=WHITE).grid(row=r * 2, column=0, sticky="w")
+                ent = tk.Entry(win, font=SANS, width=32, relief="solid", bd=1)
+                ent.insert(0, val)
+                ent.grid(row=r * 2 + 1, column=0, sticky="we", pady=(0, 8))
+                fields[label] = ent
+            msg = tk.Label(win, text="", fg="#AA0000", bg=WHITE, font=("Inter", 10))
+            msg.grid(row=9, column=0, sticky="w")
+
+            def ok(_e=None):
+                title = fields["Title"].get().strip()
+                date_s = fields["Date (YYYY-MM-DD)"].get().strip()
+                time_s = fields["Time (HH:MM, empty = all day)"].get().strip()
+                try:
+                    dt.date.fromisoformat(date_s)
+                    if time_s:
+                        dt.time.fromisoformat(time_s)
+                    remind = int(fields["Remind minutes before"].get().strip() or 15)
+                except ValueError:
+                    msg.config(text="Check the date (2026-12-31), time (14:30) and minutes.")
+                    return
+                if not title:
+                    msg.config(text="Give the event a title.")
+                    return
+                new = {"id": event["id"] if event else uuid.uuid4().hex[:12], "title": title,
+                       "date": date_s, "time": time_s, "remind": remind}
+                self.events = [x for x in self.events if not event or x["id"] != event["id"]] + [new]
+                save(self.events)
+                win.destroy()
+                self.draw()
+
+            tk.Button(win, text="Save", command=ok, bg=BLUE, fg=WHITE, relief="flat", font=SANS,
+                      padx=16).grid(row=10, column=0, sticky="e", pady=(6, 0))
+            win.bind("<Return>", ok)
+            win.bind("<Escape>", lambda e: win.destroy())
+            fields["Title"].focus_set()
+            win.grab_set()
+
+    App().mainloop()
+
+
+if __name__ == "__main__":
+    if "--reminders" in sys.argv:
+        reminder_loop()
+    else:
+        run_app()

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Packages
+Comment=Install and remove software
+Exec=nya-packages
+Icon=system-software-install
+Categories=System;PackageManager;

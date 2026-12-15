@@ -1,0 +1,73 @@
+/* Nya OS: Adwaita underneath, TempleOS colours on top. */
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css");
+
+@define-color nya_blue #0000AA;
+@define-color nya_yellow #FFFF55;
+@define-color nya_ink #10104A;
+
+/* Selection and focus */
+*:selected, selection, *:selected:focus,
+treeview.view:selected, row:selected, menuitem:hover,
+calendar:selected {
+  background-color: @nya_blue;
+  color: #FFFFFF;
+}
+entry:focus, spinbutton:focus, textview:focus {
+  border-color: @nya_blue;
+  box-shadow: inset 0 0 0 1px @nya_blue;
+}
+check:checked, radio:checked, switch:checked,
+progressbar progress, scale highlight, levelbar block.filled {
+  background-color: @nya_blue;
+  border-color: @nya_blue;
+  background-image: none;
+}
+
+/* Square buttons with a blue line */
+button {
+  border-radius: 0;
+  border-color: @nya_blue;
+}
+button.suggested-action, button.default {
+  background-image: none;
+  background-color: @nya_blue;
+  color: #FFFFFF;
+}
+button:hover { background-image: none; background-color: #EEEEFF; }
+
+tooltip, tooltip.background {
+  background-color: #FFFFFF;
+  color: @nya_blue;
+  border: 2px solid @nya_blue;
+  border-radius: 0;
+}
+menu, .menu, .context-menu, popover.background {
+  border: 2px solid @nya_blue;
+  border-radius: 0;
+}
+
+/* Top bar: white with a double blue line, text menu in blue */
+.xfce4-panel.background {
+  background-color: #FFFFFF;
+  border-bottom: 3px double @nya_blue;
+}
+.xfce4-panel button {
+  color: @nya_blue;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10pt;
+  padding: 0 6px;
+  border: none;
+  background: none;
+}
+.xfce4-panel button label, .xfce4-panel label { color: @nya_blue; }
+.xfce4-panel button:hover { background-color: @nya_yellow; }
+.xfce4-panel button:checked { background-color: @nya_blue; }
+.xfce4-panel button:checked label { color: #FFFFFF; }
+
+/* Notifications */
+#XfceNotifyWindow {
+  background-color: #FFFFFF;
+  border: 3px double @nya_blue;
+  border-radius: 0;
+}
+#XfceNotifyWindow #summary { color: @nya_blue; font-weight: bold; }

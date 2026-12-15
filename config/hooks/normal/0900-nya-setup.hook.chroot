@@ -1,0 +1,41 @@
+#!/bin/sh
+# Runs inside the new system while the ISO is built.
+set -e
+
+# Wallpapers: turn the SVG drawings into PNG at 1920x1080.
+for svg in /usr/share/backgrounds/nya/*.svg; do
+	[ -f "${svg%.svg}.png" ] || rsvg-convert -w 1920 -h 1080 "$svg" -o "${svg%.svg}.png"
+done
+
+# English interface, French keyboard by default (changeable at boot and in the installer).
+sed -i 's/^# *en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen
+sed -i 's/^# *fr_FR.UTF-8 UTF-8/fr_FR.UTF-8 UTF-8/' /etc/locale.gen
+locale-gen
+
+# Nya shell: help with examples, simple file commands, typo suggestions.
+grep -q '/etc/nya/bashrc' /etc/bash.bashrc || \
+	printf '\n# Nya OS shell\n[ -f /etc/nya/bashrc ] && . /etc/nya/bashrc\n' >> /etc/bash.bashrc
+
+chmod 755 /usr/local/bin/*
+
+# Default terminal for "Open terminal" actions.
+update-alternatives --set x-terminal-emulator /usr/bin/xfce4-terminal.wrapper 2>/dev/null || true
+
+# Wi-Fi and Bluetooth services on at boot.
+systemctl enable NetworkManager.service bluetooth.service || true
+
+# Hide menu entries that duplicate Nya apps.
+for f in xfce4-terminal-settings xfce4-file-manager xfce4-mail-reader install-debian calamares; do
+	[ -f /usr/share/applications/$f.desktop ] && echo "NoDisplay=true" >> /usr/share/applications/$f.desktop || true
+done
+
+# Installer: keep the two GRUB flavours on the system (they cannot both be
+# installed) so installing to disk works offline, and use Nya's helper.
+mkdir -p /usr/share/nya/grub/efi /usr/share/nya/grub/pc
+(cd /usr/share/nya/grub/efi && apt-get download grub-efi grub-efi-amd64)
+(cd /usr/share/nya/grub/pc && apt-get download grub-pc)
+helper=/usr/share/calamares/helpers/calamares-bootloader-config
+if [ -f "$helper" ]; then
+	dpkg-divert --local --rename --add "$helper"
+	install -m 755 /usr/share/nya/calamares-bootloader-config "$helper"
+fi

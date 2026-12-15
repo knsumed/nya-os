@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nya OS</title>
+<meta name="claude:search" content="Site de présentation de Nya OS, un système d'exploitation léger basé sur Debian au look TempleOS : fond blanc, texte bleu, doubles cadres et police d'écran rétro. On y lit les fonctions, on télécharge l'ISO 64 bits, on suit le guide Ventoy et les commandes du terminal. Ressemble à une page d'accueil de distribution Linux façon écran DOS des années 90.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light;--blue:#0000AA;--cyan:#00AAAA;--lcyan:#55FFFF;--yellow:#FFFF55;--red:#AA0000;--green:#00AA00;--ink:#0000AA;--bg:#FFFFFF;--pale:#F1F1FF}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:56px;scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;overflow-x:clip}
+a{color:var(--blue);text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:3px solid var(--yellow);outline-offset:2px;background:var(--blue);color:#fff}
+h1,h2,h3{font-family:VT323,"JetBrains Mono",monospace;font-weight:400;line-height:1.05;margin:0}
+code{font-family:inherit;background:var(--pale);padding:0 4px;overflow-wrap:anywhere}
+
+/* status bar, like TempleOS's top line */
+.bar{position:sticky;top:0;z-index:10;background:var(--blue);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;padding:8px max(16px,3vw);font-size:14px}
+.bar b{color:var(--yellow);letter-spacing:.04em}
+.bar nav{display:flex;flex-wrap:wrap;gap:4px 16px;flex:1}
+.bar nav a{color:#fff;text-decoration:none}
+.bar nav a:hover{color:var(--yellow);text-decoration:underline}
+.bar .clock{color:var(--lcyan);white-space:nowrap}
+
+.band{padding-block:clamp(36px,5vw,72px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);align-items:center}
+.hero h1{font-size:clamp(72px,11vw,148px);letter-spacing:.02em;color:var(--blue)}
+.hero h1 span{background:var(--yellow);padding:0 .12em}
+.lead{font-size:18px;margin:14px 0 24px;max-width:34em}
+.btns{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;min-height:48px;padding:10px 20px;font:700 16px "JetBrains Mono",monospace;text-decoration:none;border:3px double var(--blue);background:var(--yellow);color:var(--blue)}
+.btn:hover{background:var(--blue);color:#fff}
+.btn.ghost{background:#fff}
+.specs{margin-top:18px;font-size:14px;color:#33339A}
+
+/* the desktop picture */
+.screen{position:relative;aspect-ratio:16/10;border:6px double var(--blue);background:#3cfffe url("wallpaper.webp") center/cover;overflow:hidden;box-shadow:10px 10px 0 var(--blue)}
+.screen .top{position:absolute;inset:0 0 auto;height:7%;background:#fff;border-bottom:3px double var(--blue);display:flex;align-items:center;gap:2.2%;padding:0 2%;font-size:clamp(7px,1.05vw,12px);white-space:nowrap;overflow:hidden}
+.screen .top b{color:var(--blue)}
+.screen .top u{text-decoration-thickness:2px}
+.screen .top .r{margin-left:auto}
+.win{position:absolute;background:#fff;border:3px double var(--blue);box-shadow:5px 5px 0 rgba(0,0,60,.35);font-size:clamp(6px,.95vw,11.5px);line-height:1.45}
+.win .t{background:var(--blue);color:#fff;padding:.25em .6em;display:flex;justify-content:space-between}
+.win .t i{font-style:normal;display:inline-block;width:1.2em;text-align:center;margin-left:.2em;border:1px solid #fff}
+.win .t i:last-child{background:var(--red);border-color:var(--red)}
+.term{left:4%;top:13%;width:54%}
+.term pre{margin:0;background:#08081a;color:#e6e6f0;padding:.6em .8em;font:inherit;white-space:pre-wrap}
+.term .c{color:var(--lcyan)}.term .y{color:var(--yellow)}
+.notes{right:5%;bottom:9%;width:37%}
+.notes div.b{padding:.6em .8em}
+.notes h4{margin:0 0 .3em;color:var(--blue);font-size:1.4em}
+
+/* section headings */
+.sh{display:flex;align-items:baseline;gap:16px;border-bottom:3px double var(--blue);padding-bottom:8px;margin-bottom:28px;flex-wrap:wrap}
+.sh h2{font-size:clamp(40px,5.5vw,64px)}
+.sh p{margin:0;color:#33339A}
+
+/* apps as little windows */
+.apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px}
+.app{border:3px double var(--blue);background:#fff}
+.app h3{background:var(--blue);color:#fff;font-size:24px;padding:2px 10px;display:flex;justify-content:space-between}
+.app h3 small{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--lcyan);align-self:center}
+.app p{margin:0;padding:10px 12px 12px;font-size:14.5px}
+
+/* download */
+.dl{background:var(--blue);color:#fff}
+.dl .sh{border-color:#fff}.dl .sh p{color:var(--lcyan)}
+.dlgrid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:28px}
+.iso{border:6px double #fff;padding:22px}
+.iso .name{font-family:VT323,monospace;font-size:clamp(30px,4vw,44px);color:var(--yellow);overflow-wrap:anywhere}
+.iso dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:16px 0 22px;font-size:14.5px}
+.iso dt{color:var(--lcyan)}.iso dd{margin:0}
+.dl .btn{border-color:var(--yellow)}
+.dl .btn.ghost{background:transparent;color:#fff;border-color:#fff}
+.dl .btn.ghost:hover{background:#fff;color:var(--blue)}
+.req{list-style:none;margin:0;padding:0}
+.req li{padding:10px 0;border-bottom:1px dashed rgba(255,255,255,.45);display:flex;gap:12px}
+.req li span{color:var(--yellow);flex:none;width:7.5em}
+
+/* steps */
+.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;counter-reset:s}
+.steps li{counter-increment:s;border-top:6px solid var(--blue);padding-top:12px}
+.steps li::before{content:counter(s);font-family:VT323,monospace;font-size:56px;line-height:1;color:var(--blue);background:var(--yellow);padding:0 .2em;display:inline-block;margin-bottom:8px}
+.steps b{display:block;font-size:17px;margin-bottom:4px}
+.note{margin-top:22px;padding:12px 16px;border:3px double var(--cyan);background:#EFFFFF;font-size:14.5px}
+
+/* terminal sheet */
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.console{background:#08081a;color:#e6e6f0;border:6px double var(--blue);padding:18px 20px;font-size:14.5px;overflow-x:auto}
+.console div{white-space:pre}
+.console .c{color:var(--lcyan)}.console .y{color:var(--yellow)}.console .m{color:#9a9ac8}
+.copy{float:right;font:700 13px "JetBrains Mono",monospace;background:var(--yellow);color:var(--blue);border:0;padding:6px 12px;cursor:pointer;min-height:36px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #C9C9EE;vertical-align:top}
+th{background:var(--blue);color:#fff;font-weight:400}
+td:first-child{white-space:nowrap;color:var(--blue);font-weight:700}
+
+/* faq */
+details{border:3px double var(--blue);margin-bottom:12px;background:#fff}
+summary{cursor:pointer;padding:12px 16px;font-weight:700;list-style:none;min-height:44px}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"▶ ";color:var(--red)}
+details[open] summary::before{content:"▼ "}
+details[open] summary{background:var(--yellow)}
+details p{margin:0;padding:4px 16px 14px}
+
+footer{background:var(--blue);color:#fff;font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between}
+footer a{color:var(--yellow)}
+
+@media (max-width:860px){.hero,.dlgrid,.cols{grid-template-columns:minmax(0,1fr)}.screen{order:-1}}
+@media (max-width:600px){.bar .clock{display:none}td:first-child{white-space:normal}}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <b>NYA OS</b>
+  <nav aria-label="Sections">
+    <a href="#fonctions">Fonctions</a>
+    <a href="#telecharger">Télécharger</a>
+    <a href="#ventoy">Ventoy</a>
+    <a href="#installer">Installer</a>
+    <a href="#terminal">Terminal</a>
+    <a href="#faq">FAQ</a>
+  </nav>
+  <span class="clock" id="clock">64-bit</span>
+</header>
+
+<main>
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1><span>NYA</span> OS</h1>
+      <p class="lead">Un système léger, simple et fait pour travailler. Le look de TempleOS, avec le Wi-Fi, le Bluetooth, un vrai navigateur et tout ce qu'il faut pour le bureau.</p>
+      <div class="btns">
+        <a class="btn" href="https://github.com/knsumed/nya-os/releases/latest">Télécharger l'ISO</a>
+        <a class="btn ghost" href="https://github.com/knsumed/nya-os">Code sur GitHub</a>
+      </div>
+      <p class="specs">PC 64 bits · BIOS et UEFI · prêt pour Ventoy · basé sur Debian 13</p>
+    </div>
+    <div class="screen" role="img" aria-label="Bureau de Nya OS : barre blanche en haut, terminal et notes ouverts sur le fond d'écran épée et balance">
+      <div class="top"><b>NYA</b><u>Terminal</u><u>Notes</u><span>Calc</span><span>Web</span><span>Calendar</span><span>Docs</span><span>Sheets</span><span class="r">HomeNet · Tue Dec 15 16:20 · Lock</span></div>
+      <div class="win term"><div class="t">Terminal<span><i>_</i><i>□</i><i>×</i></span></div>
+<pre><span class="c">nya@nya:~$</span> help tmp
+<span class="y">tmp</span>  Install, remove and update software.
+  <span class="c">$</span> tmp install pdf-reader
+  <span class="c">$</span> tmp search paint
+<span class="c">nya@nya:~$</span> lsit
+Unknown command 'lsit'. Did you mean <span class="c">list</span>?
+<span class="c">nya@nya:~$</span> _</pre></div>
+      <div class="win notes"><div class="t">Notes<span><i>_</i><i>□</i><i>×</i></span></div><div class="b"><h4>Monday</h4>• Send Q4 report<br>• Book room for Friday<br><br>Budget review on the 17th.</div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="fonctions" style="background:var(--pale)">
+  <div class="wrap">
+    <div class="sh"><h2>Tout ce qu'il faut, rien de plus</h2><p>Chaque application est dans la barre du haut.</p></div>
+    <div class="apps">
+      <article class="app"><h3>Terminal <small>help</small></h3><p>Tape <code>help</code> : chaque commande avec un exemple. Commandes simples <code>list</code>, <code>copy</code>, <code>move</code>, <code>delete</code>, <code>open</code>. Une faute de frappe ? Il propose la bonne commande.</p></article>
+      <article class="app"><h3>Fenêtres <small>snap</small></h3><p>Les fenêtres s'ouvrent au centre, se déplacent et se redimensionnent à la souris. Contre un bord : moitié de l'écran. En haut : plein écran.</p></article>
+      <article class="app"><h3>Notes <small>.md</small></h3><p>Markdown avec aperçu en direct. Enregistrement automatique dans <code>~/Notes</code>.</p></article>
+      <article class="app"><h3>Calendrier <small>rappels</small></h3><p>Vues jour, semaine et mois. Une notification à l'écran avant chaque rendez-vous.</p></article>
+      <article class="app"><h3>Web <small>Firefox</small></h3><p>Firefox ESR, interface compacte, sans pub ni télémétrie.</p></article>
+      <article class="app"><h3>Docs &amp; Sheets <small>bureau</small></h3><p>Textes avec AbiWord, tableurs avec Gnumeric. Légers. Besoin de la suite complète ? <code>tmp install libreoffice</code>.</p></article>
+      <article class="app"><h3>Calc · Archive · Player</h3><p>Calculatrice, fichiers ZIP (créer et extraire), lecteur audio et vidéo.</p></article>
+      <article class="app"><h3>Wi-Fi &amp; Bluetooth</h3><p>Icônes dans la barre : choisir un réseau, taper le mot de passe, appairer ses écouteurs.</p></article>
+      <article class="app"><h3>Paquets <small>tmp</small></h3><p><code>tmp install gimp</code> ou l'appli Packages. Dépôt officiel Debian, mises à jour automatiques.</p></article>
+      <article class="app"><h3>Fond d'écran</h3><p>Clic droit sur le bureau, ou <code>wallpaper image.jpg</code> dans le terminal. Quatre fonds inclus.</p></article>
+    </div>
+  </div>
+</section>
+
+<section class="band dl" id="telecharger">
+  <div class="wrap">
+    <div class="sh"><h2>Télécharger</h2><p>Une seule image pour tous les PC 64 bits.</p></div>
+    <div class="dlgrid">
+      <div class="iso">
+        <div class="name">nya-os-0.1-amd64.iso</div>
+        <dl>
+          <dt>Version</dt><dd>0.1 (Debian 13 « trixie »)</dd>
+          <dt>Taille</dt><dd>indiquée sur la page de téléchargement</dd>
+          <dt>Démarrage</dt><dd>BIOS et UEFI, clé USB ou Ventoy</dd>
+          <dt>Vérifier</dt><dd>fichier <code style="background:transparent;color:var(--yellow)">.sha256</code> à côté de l'ISO</dd>
+        </dl>
+        <div class="btns">
+          <a class="btn" href="https://github.com/knsumed/nya-os/releases/latest">Télécharger sur GitHub</a>
+          <a class="btn ghost" href="#construire">Construire soi-même</a>
+        </div>
+      </div>
+      <ul class="req" aria-label="Configuration requise">
+        <li><span>Processeur</span>64 bits (Intel ou AMD), même ancien</li>
+        <li><span>Mémoire</span>2 Go minimum, 4 Go conseillés</li>
+        <li><span>Clé USB</span>4 Go ou plus</li>
+        <li><span>Disque</span>15 Go pour l'installer</li>
+        <li><span>Écran</span>1024 × 768 ou plus</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="ventoy">
+  <div class="wrap">
+    <div class="sh"><h2>Démarrer avec Ventoy</h2><p>Ventoy permet de garder plusieurs ISO sur une même clé.</p></div>
+    <ol class="steps">
+      <li><b>Installer Ventoy sur la clé</b>Télécharge Ventoy sur ventoy.net et installe-le sur ta clé USB (cela l'efface une fois).</li>
+      <li><b>Copier l'ISO</b>Glisse <code>nya-os-0.1-amd64.iso</code> sur la clé, comme un fichier normal.</li>
+      <li><b>Démarrer sur la clé</b>Redémarre le PC et ouvre le menu de démarrage (souvent F12, F11, F8 ou Échap).</li>
+      <li><b>Choisir Nya OS</b>Sélectionne l'ISO dans le menu Ventoy, puis « Nya OS ».</li>
+    </ol>
+    <p class="note">Sans Ventoy, écris l'ISO sur la clé avec balenaEtcher ou Rufus (mode « image DD »). Si le PC refuse de démarrer, désactive le Secure Boot dans le BIOS.</p>
+  </div>
+</section>
+
+<section class="band" id="installer" style="background:var(--pale)">
+  <div class="wrap cols">
+    <div>
+      <div class="sh"><h2>Essayer, puis installer</h2></div>
+      <p>Au démarrage depuis la clé, une fenêtre de bienvenue propose deux choix :</p>
+      <p><b>Try Nya OS</b> : tu utilises le système depuis la clé, rien n'est écrit sur ton PC.</p>
+      <p><b>Install Nya OS</b> : l'installeur te guide pas à pas (langue, clavier, disque, nom et mot de passe). Il est prévu pour fonctionner sans connexion internet.</p>
+      <p class="note">L'installation peut effacer le disque choisi : sauvegarde tes fichiers avant. Dans la session d'essai, l'utilisateur est <code>nya</code> et le mot de passe <code>live</code>.</p>
+    </div>
+    <div class="screen" style="background:#3cfffe url('wallpaper.webp') center/cover" role="img" aria-label="Fenêtre de bienvenue de Nya OS avec les boutons Install et Try">
+      <div class="win" style="left:20%;top:22%;width:60%">
+        <div class="t">Welcome to Nya OS<span><i>×</i></span></div>
+        <div style="padding:1.2em 1.4em">
+          <div style="font-family:VT323,monospace;font-size:3em;line-height:1">NYA OS</div>
+          <div style="margin:.4em 0 1em">Running from the USB stick. Nothing is saved on this computer.</div>
+          <span style="background:var(--blue);color:#fff;padding:.4em .9em;margin-right:.6em">Install Nya OS</span><span style="border:1px solid var(--blue);padding:.35em .9em">Try Nya OS</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="terminal">
+  <div class="wrap">
+    <div class="sh"><h2>Le terminal facile</h2><p>Des mots simples à la place des commandes obscures.</p></div>
+    <div class="cols">
+      <div class="console" id="sheet"><button class="copy" type="button" id="copyBtn">Copier</button>
+<div><span class="c">$</span> help             <span class="m"># toutes les commandes</span></div>
+<div><span class="c">$</span> help copy        <span class="m"># une commande, avec exemples</span></div>
+<div><span class="c">$</span> list Documents</div>
+<div><span class="c">$</span> copy notes.md Backup/</div>
+<div><span class="c">$</span> open rapport.pdf</div>
+<div><span class="c">$</span> zip Documents     <span class="m"># crée Documents.zip</span></div>
+<div><span class="c">$</span> tmp install pdf-reader</div>
+<div><span class="c">$</span> sudo tmp update</div>
+<div><span class="c">$</span> wifi connect HomeNet</div>
+<div><span class="c">$</span> wallpaper ~/Pictures/plage.jpg</div>
+      </div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>Commande</th><th>Ce qu'elle fait</th></tr></thead>
+          <tbody>
+            <tr><td>tmp install</td><td>installe un programme du dépôt officiel</td></tr>
+            <tr><td>tmp remove</td><td>retire un programme</td></tr>
+            <tr><td>tmp search</td><td>cherche un programme par mot</td></tr>
+            <tr><td>tmp update</td><td>installe les mises à jour tout de suite</td></tr>
+            <tr><td>delete</td><td>supprime, en demandant pour chaque fichier</td></tr>
+            <tr><td>Ctrl+V</td><td>colle (Ctrl+Shift+C copie)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="faq" style="background:var(--pale)">
+  <div class="wrap">
+    <div class="sh"><h2>Questions</h2></div>
+    <details><summary>Pourquoi ne pas utiliser TempleOS directement ?</summary><p>TempleOS n'a ni réseau, ni Wi-Fi, ni Bluetooth, ni navigateur moderne. Nya OS reprend son style, ses couleurs et sa simplicité, sur une base Debian qui gère le matériel actuel.</p></details>
+    <details><summary>Est-ce que ça efface mon disque ?</summary><p>Non tant que tu utilises la clé (« Try »). Seule l'installation écrit sur le disque, et seulement celui que tu choisis.</p></details>
+    <details><summary>Mon clavier est en AZERTY ?</summary><p>Oui, le clavier français est réglé par défaut. L'installeur permet d'en choisir un autre. L'interface est en anglais.</p></details>
+    <details><summary>Et les mises à jour ?</summary><p>Elles s'installent toutes seules chaque jour depuis le dépôt officiel Debian. <code>tmp update</code> les lance tout de suite.</p></details>
+    <details><summary>Le PC ne démarre pas sur la clé ?</summary><p>Désactive le Secure Boot dans le BIOS, et vérifie que le démarrage USB est autorisé. Avec Ventoy, essaie aussi le mode « GRUB2 » de son menu.</p></details>
+  </div>
+</section>
+
+<section class="band" id="construire">
+  <div class="wrap">
+    <div class="sh"><h2>Construire l'ISO soi-même</h2><p>Sur un PC Linux, avec internet et 15 Go libres.</p></div>
+    <div class="console"><div><span class="c">$</span> git clone https://github.com/knsumed/nya-os</div><div><span class="c">$</span> cd nya-os</div><div><span class="c">$</span> sudo ./build.sh       <span class="m"># 20 à 60 min, l'ISO arrive dans out/</span></div></div>
+  </div>
+</section>
+</main>
+
+<footer class="band" style="padding-block:28px">
+  <div class="wrap">
+    <span>Nya OS 0.1 · basé sur Debian · couleurs en hommage à TempleOS de Terry A. Davis</span>
+    <a href="https://github.com/knsumed/nya-os">github.com/knsumed/nya-os</a>
+  </div>
+</footer>
+
+<script>
+{
+  const clock = document.getElementById('clock');
+  const tick = () => {
+    const d = new Date();
+    clock.textContent = d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' +
+      d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + ' · 64-bit';
+  };
+  tick(); setInterval(tick, 20000);
+
+  const btn = document.getElementById('copyBtn');
+  btn.addEventListener('click', async () => {
+    const text = [...document.querySelectorAll('#sheet div')].map(d => d.textContent.replace(/\s+#.*$/, '').replace(/^\$ /, '')).join('\n');
+    try { await navigator.clipboard.writeText(text); btn.textContent = 'Copié'; }
+    catch (e) { btn.textContent = 'Sélectionne le texte'; }
+    setTimeout(() => { btn.textContent = 'Copier'; }, 2000);
+  });
+}
+</script>
+</body>
+</html>

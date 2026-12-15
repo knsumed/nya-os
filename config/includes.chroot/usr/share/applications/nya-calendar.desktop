@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Calendar
+Comment=Day, week and month views with reminders
+Exec=nya-calendar
+Icon=x-office-calendar
+Categories=Office;Calendar;

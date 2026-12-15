@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Nya first login
+Exec=/usr/local/bin/nya-first-login
+NoDisplay=true
+OnlyShowIn=XFCE;

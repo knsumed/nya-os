@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+<rect width="1920" height="1080" fill="#FFFFFF"/>
+<rect x="24" y="24" width="1872" height="1032" fill="none" stroke="#0000AA" stroke-width="6"/>
+<rect x="40" y="40" width="1840" height="1000" fill="none" stroke="#0000AA" stroke-width="6"/>
+<text x="1840" y="1000" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="28" fill="#0000AA">Nya OS</text>
+</svg>

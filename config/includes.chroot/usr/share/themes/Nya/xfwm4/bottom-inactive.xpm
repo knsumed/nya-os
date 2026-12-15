@@ -1,0 +1,12 @@
+/* XPM */
+static char * bottom_inactive_xpm[] = {
+"8 5 3 1",
+"b c #7474B8",
+"w c #FFFFFF",
+"t c #7474B8",
+"bbbbbbbb",
+"bbbbbbbb",
+"bbbbbbbb",
+"wwwwwwww",
+"bbbbbbbb"
+};

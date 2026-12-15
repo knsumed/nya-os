@@ -1,0 +1,86 @@
+#!/bin/bash
+# tmp - the Nya OS package manager.
+# One short command on top of apt. Software comes only from the official
+# Debian repositories. "tmp ..." and "sudo tmp ..." both work.
+
+set -o pipefail
+
+SUDO=""
+[ "$(id -u)" -ne 0 ] && SUDO="sudo"
+
+# Friendly names -> real Debian packages.
+real_names() {
+	for n in "$@"; do
+		case "$n" in
+			web-browser|browser) echo firefox-esr ;;
+			office) echo abiword gnumeric ;;
+			libreoffice) echo libreoffice-writer libreoffice-calc libreoffice-gtk3 ;;
+			media-player|player) echo parole ;;
+			zip-tools) echo zip unzip xarchiver ;;
+			pdf-reader|pdf) echo atril ;;
+			image-viewer|images) echo ristretto ;;
+			*) echo "$n" ;;
+		esac
+	done
+}
+
+usage() {
+	cat <<'EOF'
+tmp - install and remove software (official repository only)
+
+  tmp install <name>    install a program        example: tmp install pdf-reader
+  tmp remove <name>     remove a program         example: tmp remove gnumeric
+  tmp search <word>     find programs            example: tmp search paint
+  tmp info <name>       describe a program       example: tmp info gimp
+  tmp update            install all updates now
+  tmp list              programs you installed
+
+Short names: web-browser, office, libreoffice, media-player, zip-tools, pdf-reader, image-viewer
+Updates also install by themselves every day.
+EOF
+}
+
+need_name() {
+	if [ $# -eq 0 ]; then
+		echo "tmp $action: which program? Example: tmp $action pdf-reader" >&2
+		exit 1
+	fi
+}
+
+action="${1:-help}"
+shift || true
+
+case "$action" in
+	install|add|i)
+		need_name "$@"
+		# shellcheck disable=SC2046
+		$SUDO apt-get install -y $(real_names "$@")
+		;;
+	remove|uninstall|rm)
+		need_name "$@"
+		# shellcheck disable=SC2046
+		$SUDO apt-get remove $(real_names "$@")
+		;;
+	search|find|s)
+		need_name "$@"
+		apt-cache search --names-only "$1" | sort | head -n 40
+		;;
+	info|show)
+		need_name "$@"
+		apt-cache show "$(real_names "$1" | awk '{print $1}')" | awk 'NR==1,/^$/' | grep -E '^(Package|Version|Installed-Size|Description|Homepage):'
+		;;
+	update|upgrade|u)
+		$SUDO apt-get update && $SUDO apt-get full-upgrade -y
+		;;
+	list|ls)
+		apt-mark showmanual | sort
+		;;
+	help|-h|--help)
+		usage
+		;;
+	*)
+		echo "tmp: unknown action '$action'" >&2
+		usage >&2
+		exit 1
+		;;
+esac

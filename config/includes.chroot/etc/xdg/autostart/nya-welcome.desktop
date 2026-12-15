@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome to Nya OS
+Exec=/usr/local/bin/nya-welcome --autostart
+NoDisplay=true
+OnlyShowIn=XFCE;

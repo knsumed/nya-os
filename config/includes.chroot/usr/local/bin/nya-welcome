@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Nya welcome and installer launcher.
+
+Shown at login only when running from the USB stick (live session):
+  Try Nya OS        keep using it from the stick (nothing is saved)
+  Install Nya OS    open the step-by-step installer (Calamares)
+Run `nya-welcome` any time to see it again.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tkinter as tk
+
+BLUE, WHITE, YELLOW, INK, MUTED = "#0000AA", "#FFFFFF", "#FFFF55", "#10104A", "#55557A"
+LIVE = os.path.isdir("/run/live/medium")
+
+
+def install():
+    if not shutil.which("calamares"):
+        return False
+    # The live user has administrator rights without a password.
+    subprocess.Popen(["sudo", "-E", "calamares"])
+    return True
+
+
+def main():
+    if "--autostart" in sys.argv and not LIVE:
+        return  # installed system: nothing to show at login
+    root = tk.Tk()
+    root.title("Welcome to Nya OS")
+    root.configure(bg=WHITE)
+    root.resizable(False, False)
+    frame = tk.Frame(root, bg=WHITE, padx=30, pady=24, highlightbackground=BLUE, highlightthickness=4)
+    frame.pack(padx=6, pady=6)
+    tk.Label(frame, text="NYA OS", font=("JetBrains Mono", 30, "bold"), fg=BLUE, bg=WHITE).pack(anchor="w")
+    tk.Label(frame, text="Light, simple, made for work.", font=("Inter", 12), fg=INK, bg=WHITE).pack(anchor="w", pady=(0, 16))
+    if LIVE:
+        text = ("You are running Nya OS from the USB stick. Nothing is saved on this computer.\n"
+                "Install it to keep your files and settings, and to start faster.")
+    else:
+        text = "Nya OS is installed on this computer."
+    tk.Label(frame, text=text, font=("Inter", 11), fg=MUTED, bg=WHITE, justify="left").pack(anchor="w", pady=(0, 18))
+    row = tk.Frame(frame, bg=WHITE)
+    row.pack(anchor="w")
+    msg = tk.Label(frame, text="", font=("Inter", 10), fg="#AA0000", bg=WHITE)
+
+    def do_install():
+        if install():
+            root.destroy()
+        else:
+            msg.config(text="The installer is only on the USB stick version.")
+            msg.pack(anchor="w", pady=(10, 0))
+
+    if LIVE:
+        tk.Button(row, text="Install Nya OS", command=do_install, bg=BLUE, fg=WHITE, activebackground=YELLOW,
+                  relief="flat", font=("Inter", 12, "bold"), padx=18, pady=8).pack(side="left")
+    tk.Button(row, text="Try Nya OS" if LIVE else "Close", command=root.destroy, bg=WHITE, fg=BLUE,
+              relief="solid", bd=1, font=("Inter", 12), padx=18, pady=7).pack(side="left", padx=10)
+    tk.Label(frame, text="Tip: open the Terminal and type  help", font=("JetBrains Mono", 10), fg=BLUE,
+             bg=WHITE).pack(anchor="w", pady=(18, 0))
+    root.update_idletasks()
+    w, h = root.winfo_width(), root.winfo_height()
+    root.geometry(f"+{(root.winfo_screenwidth() - w) // 2}+{(root.winfo_screenheight() - h) // 3}")
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
