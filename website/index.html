@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nya OS</title>
+<meta name="description" content="Nya OS: a tiny 64-bit operating system based on ZealOS and TempleOS, with notes, calculator, calendar, a simple package manager and an easy terminal.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light;--blue:#0000AA;--cyan:#00AAAA;--lcyan:#55FFFF;--yellow:#FFFF55;--red:#AA0000;--green:#00AA00;--ink:#0000AA;--bg:#FFFFFF;--pale:#F1F1FF}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:56px;scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;overflow-x:clip}
+a{color:var(--blue);text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:3px solid var(--yellow);outline-offset:2px;background:var(--blue);color:#fff}
+h1,h2,h3{font-family:VT323,"JetBrains Mono",monospace;font-weight:400;line-height:1.05;margin:0}
+code{font-family:inherit;background:var(--pale);padding:0 4px;overflow-wrap:anywhere}
+
+/* status bar, like TempleOS's top line */
+.bar{position:sticky;top:0;z-index:10;background:var(--blue);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;padding:8px max(16px,3vw);font-size:14px}
+.bar b{color:var(--yellow);letter-spacing:.04em}
+.bar nav{display:flex;flex-wrap:wrap;gap:4px 16px;flex:1}
+.bar nav a{color:#fff;text-decoration:none}
+.bar nav a:hover{color:var(--yellow);text-decoration:underline}
+.bar .clock{color:var(--lcyan);white-space:nowrap}
+
+.band{padding-block:clamp(36px,5vw,72px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);align-items:center}
+.hero h1{font-size:clamp(72px,11vw,148px);letter-spacing:.02em;color:var(--blue)}
+.hero h1 span{background:var(--yellow);padding:0 .12em}
+.lead{font-size:18px;margin:14px 0 24px;max-width:34em}
+.btns{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;min-height:48px;padding:10px 20px;font:700 16px "JetBrains Mono",monospace;text-decoration:none;border:3px double var(--blue);background:var(--yellow);color:var(--blue)}
+.btn:hover{background:var(--blue);color:#fff}
+.btn.ghost{background:#fff}
+.specs{margin-top:18px;font-size:14px;color:#33339A}
+
+/* the desktop picture */
+.screen{position:relative;aspect-ratio:4/3;border:6px double var(--blue);background:#0000AA;overflow:hidden;box-shadow:10px 10px 0 var(--blue)}
+.screen .top{position:absolute;inset:0 0 auto;height:7%;background:#fff;border-bottom:3px double var(--blue);display:flex;align-items:center;gap:2.2%;padding:0 2%;font-size:clamp(7px,1.05vw,12px);white-space:nowrap;overflow:hidden}
+.screen .top b{color:var(--blue)}
+.screen .top u{text-decoration-thickness:2px}
+.screen .top .r{margin-left:auto}
+.win{position:absolute;background:#fff;border:3px double var(--blue);box-shadow:5px 5px 0 rgba(0,0,60,.35);font-size:clamp(6px,.95vw,11.5px);line-height:1.45}
+.win .t{background:var(--blue);color:#fff;padding:.25em .6em;display:flex;justify-content:space-between}
+.win .t i{font-style:normal;display:inline-block;width:1.2em;text-align:center;margin-left:.2em;border:1px solid #fff}
+.win .t i:last-child{background:var(--red);border-color:var(--red)}
+.term{left:4%;top:13%;width:54%}
+.term pre{margin:0;background:#08081a;color:#e6e6f0;padding:.6em .8em;font:inherit;white-space:pre-wrap}
+.term .c{color:var(--lcyan)}.term .y{color:var(--yellow)}
+.notes{right:5%;bottom:9%;width:37%}
+.notes div.b{padding:.6em .8em}
+.notes h4{margin:0 0 .3em;color:var(--blue);font-size:1.4em}
+
+/* section headings */
+.sh{display:flex;align-items:baseline;gap:16px;border-bottom:3px double var(--blue);padding-bottom:8px;margin-bottom:28px;flex-wrap:wrap}
+.sh h2{font-size:clamp(40px,5.5vw,64px)}
+.sh p{margin:0;color:#33339A}
+
+/* apps as little windows */
+.apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px}
+.app{border:3px double var(--blue);background:#fff}
+.app h3{background:var(--blue);color:#fff;font-size:24px;padding:2px 10px;display:flex;justify-content:space-between}
+.app h3 small{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--lcyan);align-self:center}
+.app p{margin:0;padding:10px 12px 12px;font-size:14.5px}
+
+/* download */
+.dl{background:var(--blue);color:#fff}
+.dl .sh{border-color:#fff}.dl .sh p{color:var(--lcyan)}
+.dlgrid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:28px}
+.iso{border:6px double #fff;padding:22px}
+.iso .name{font-family:VT323,monospace;font-size:clamp(30px,4vw,44px);color:var(--yellow);overflow-wrap:anywhere}
+.iso dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:16px 0 22px;font-size:14.5px}
+.iso dt{color:var(--lcyan)}.iso dd{margin:0}
+.dl .btn{border-color:var(--yellow)}
+.dl .btn.ghost{background:transparent;color:#fff;border-color:#fff}
+.dl .btn.ghost:hover{background:#fff;color:var(--blue)}
+.req{list-style:none;margin:0;padding:0}
+.req li{padding:10px 0;border-bottom:1px dashed rgba(255,255,255,.45);display:flex;gap:12px}
+.req li span{color:var(--yellow);flex:none;width:7.5em}
+
+/* steps */
+.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;counter-reset:s}
+.steps li{counter-increment:s;border-top:6px solid var(--blue);padding-top:12px}
+.steps li::before{content:counter(s);font-family:VT323,monospace;font-size:56px;line-height:1;color:var(--blue);background:var(--yellow);padding:0 .2em;display:inline-block;margin-bottom:8px}
+.steps b{display:block;font-size:17px;margin-bottom:4px}
+.note{margin-top:22px;padding:12px 16px;border:3px double var(--cyan);background:#EFFFFF;font-size:14.5px}
+
+/* terminal sheet */
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.console{background:#08081a;color:#e6e6f0;border:6px double var(--blue);padding:18px 20px;font-size:14.5px;overflow-x:auto}
+.console div{white-space:pre}
+.console .c{color:var(--lcyan)}.console .y{color:var(--yellow)}.console .m{color:#9a9ac8}
+.copy{float:right;font:700 13px "JetBrains Mono",monospace;background:var(--yellow);color:var(--blue);border:0;padding:6px 12px;cursor:pointer;min-height:36px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #C9C9EE;vertical-align:top}
+th{background:var(--blue);color:#fff;font-weight:400}
+td:first-child{white-space:nowrap;color:var(--blue);font-weight:700}
+
+/* faq */
+details{border:3px double var(--blue);margin-bottom:12px;background:#fff}
+summary{cursor:pointer;padding:12px 16px;font-weight:700;list-style:none;min-height:44px}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"▶ ";color:var(--red)}
+details[open] summary::before{content:"▼ "}
+details[open] summary{background:var(--yellow)}
+details p{margin:0;padding:4px 16px 14px}
+
+footer{background:var(--blue);color:#fff;font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between}
+footer a{color:var(--yellow)}
+
+@media (max-width:860px){.hero,.dlgrid,.cols{grid-template-columns:minmax(0,1fr)}.screen{order:-1}}
+@media (max-width:600px){.bar .clock{display:none}td:first-child{white-space:normal}}
+.screen svg.scene{position:absolute;left:0;top:7%;width:100%;height:93%}
+.screen img.shot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
+.limits{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.limits li{border:3px double var(--red);padding:10px 14px;background:#FFF5F5;font-size:14.5px}
+.limits b{color:var(--red);display:block}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <b>NYA OS</b>
+  <nav aria-label="Sections">
+    <a href="#features">Features</a>
+    <a href="#download">Download</a>
+    <a href="#ventoy">Ventoy</a>
+    <a href="#install">Install</a>
+    <a href="#terminal">Terminal</a>
+    <a href="#faq">FAQ</a>
+  </nav>
+  <span class="clock" id="clock">64-bit</span>
+</header>
+
+<main>
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1><span>NYA</span> OS</h1>
+      <p class="lead">A tiny operating system built on TempleOS. Not Linux: the kernel, the compiler and every app are written in HolyC. Nya OS adds notes, a calculator, a calendar, a package manager and an easy terminal, so you can work with it.</p>
+      <div class="btns">
+        <a class="btn" href="https://github.com/knsumed/nya-os/releases/latest">Download the ISO</a>
+        <a class="btn ghost" href="https://github.com/knsumed/nya-os">Source on GitHub</a>
+      </div>
+      <p class="specs">64-bit PC · BIOS and UEFI · works with Ventoy · ISO of a few MB · based on ZealOS</p>
+    </div>
+    <div class="screen" id="screen" role="img" aria-label="Nya OS desktop: white top bar with the apps, a terminal and the calculator over a blue temple wallpaper">
+      <svg class="scene" viewBox="0 0 1280 764" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+<rect width="1280" height="764" fill="#0000AA"/>
+<circle cx="1010" cy="300" r="160" fill="#3A3AE0"/><circle cx="1010" cy="300" r="142" fill="#0000AA"/><circle cx="1010" cy="300" r="112" fill="#FFFF55"/>
+<path d="M0 600 C 220 540 420 560 640 590 S 1060 520 1280 560 L1280 650 L0 650 Z" fill="#3A3AE0"/>
+<rect y="650" width="1280" height="114" fill="#00AAAA"/>
+<polygon points="830,420 1010,340 1190,420" fill="#fff"/><polygon points="1010,340 1190,420 1010,420" fill="#C9C9E6"/><polygon points="880,410 1010,356 1140,410" fill="#FFFF55"/>
+<rect x="840" y="420" width="340" height="22" fill="#fff"/><rect x="1010" y="420" width="170" height="22" fill="#C9C9E6"/>
+<g fill="#fff"><rect x="862" y="442" width="26" height="170"/><rect x="922" y="442" width="26" height="170"/><rect x="982" y="442" width="26" height="170"/><rect x="1042" y="442" width="26" height="170"/><rect x="1102" y="442" width="26" height="170"/></g>
+<g fill="#C9C9E6"><rect x="880" y="442" width="8" height="170"/><rect x="940" y="442" width="8" height="170"/><rect x="1000" y="442" width="8" height="170"/><rect x="1060" y="442" width="8" height="170"/><rect x="1120" y="442" width="8" height="170"/></g>
+<rect x="830" y="612" width="360" height="18" fill="#fff"/><rect x="810" y="630" width="400" height="20" fill="#fff"/><rect x="1010" y="630" width="200" height="20" fill="#C9C9E6"/>
+</svg>
+      <div class="top"><b>NYA</b><u>Terminal</u><span>Notes</span><u>Calc</u><span>Calendar</span><span>Packages</span><span>Wallpaper</span><span>Help</span><span class="r">Tue Dec 15 16:30 · Lock</span></div>
+      <div class="win term"><div class="t">Terminal<span><i>_</i><i>□</i><i>×</i></span></div>
+<pre><span class="c">/Home&gt;</span> help tmp
+<span class="y">tmp search</span>       list packages
+<span class="y">tmp install</span> budget
+<span class="c">/Home&gt;</span> calc 12*4+7
+<span class="y">= 55</span>
+<span class="c">/Home&gt;</span> lsit
+Unknown command 'lsit'. Did you mean <span class="c">list</span>?
+<span class="c">/Home&gt;</span> _</pre></div>
+      <div class="win notes"><div class="t">Notes<span><i>_</i><i>□</i><i>×</i></span></div><div class="b"><h4>Monday</h4>· Send Q4 report<br>· Book room for Friday<br><br>Budget review on the 17th.</div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="features" style="background:var(--pale)">
+  <div class="wrap">
+    <div class="sh"><h2>What is inside</h2><p>Every app is in the top bar, and has a simple command.</p></div>
+    <div class="apps">
+      <article class="app"><h3>Terminal <small>help</small></h3><p>Type <code>help</code>: every command with an example. Simple words: <code>list</code>, <code>open</code>, <code>copy</code>, <code>move</code>, <code>delete</code>, <code>mkdir</code>, <code>cd</code>. A typo? It suggests the right command. HolyC still works too.</p></article>
+      <article class="app"><h3>Windows <small>Alt+arrows</small></h3><p>New windows open in the center. Drag them by the title, resize them by the corner. Alt+Left and Alt+Right: half screen. Alt+Up: full screen. Alt+Down: center.</p></article>
+      <article class="app"><h3>Notes <small>.MD</small></h3><p>Markdown notes in <code>~/Notes</code>, a plain text editor and a formatted preview: titles, lists and checkboxes. <code>notes Monday</code></p></article>
+      <article class="app"><h3>Calendar <small>reminders</small></h3><p>Month, week and day views. Add an event with N or <code>calendar add</code>. A reminder pops up 15 minutes before.</p></article>
+      <article class="app"><h3>Calculator <small>calc</small></h3><p>A window with big buttons, or quick math in the terminal: <code>calc (2+3)*4/5</code>.</p></article>
+      <article class="app"><h3>Packages <small>tmp</small></h3><p><code>tmp install budget</code>, <code>tmp remove</code>, <code>tmp search</code>, or the Packages window. Official repository only, it comes on the disk.</p></article>
+      <article class="app"><h3>Wallpaper</h3><p>Temple, Sword and scales, or plain blue. Top bar &gt; Wallpaper, or <code>wallpaper sword</code>.</p></article>
+      <article class="app"><h3>Lock <small>password</small></h3><p><code>password</code> sets it. It is asked at start, and when you click Lock in the top bar.</p></article>
+      <article class="app"><h3>Light</h3><p>The whole system is a few MB and boots in seconds. 512 MB of RAM is enough.</p></article>
+    </div>
+  </div>
+</section>
+
+<section class="band dl" id="download">
+  <div class="wrap">
+    <div class="sh"><h2>Download</h2><p>Built automatically from the source on GitHub.</p></div>
+    <div class="dlgrid">
+      <div class="iso">
+        <div class="name">Nya-OS-&lt;date&gt;.iso</div>
+        <dl>
+          <dt>Version</dt><dd>0.2, based on ZealOS (TempleOS family)</dd>
+          <dt>Size</dt><dd>a few MB</dd>
+          <dt>Boot</dt><dd>BIOS and UEFI, USB stick, CD or Ventoy</dd>
+          <dt>Other file</dt><dd><code style="background:transparent;color:var(--yellow)">Nya-OS-BIOS-&lt;date&gt;.iso</code>: old BIOS-only CD image</dd>
+        </dl>
+        <div class="btns">
+          <a class="btn" href="https://github.com/knsumed/nya-os/releases/latest">Download from GitHub</a>
+          <a class="btn ghost" href="#build">Build it yourself</a>
+        </div>
+      </div>
+      <ul class="req" aria-label="Requirements">
+        <li><span>CPU</span>64-bit Intel or AMD, old is fine</li>
+        <li><span>Memory</span>512 MB minimum, 1 GB or more is better</li>
+        <li><span>Disk</span>SATA (AHCI) or IDE, to install</li>
+        <li><span>Screen</span>1024 × 768 is best</li>
+        <li><span>Keyboard</span>US layout, PS/2 or USB with legacy support</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="ventoy">
+  <div class="wrap">
+    <div class="sh"><h2>Start with Ventoy</h2><p>Ventoy keeps many ISO files on one USB stick.</p></div>
+    <ol class="steps">
+      <li><b>Put Ventoy on the stick</b>Download Ventoy from ventoy.net and install it on your USB stick (this erases it once).</li>
+      <li><b>Copy the ISO</b>Copy <code>Nya-OS-&lt;date&gt;.iso</code> to the stick, like a normal file.</li>
+      <li><b>Boot from the stick</b>Restart the PC and open the boot menu (often F12, F11, F8 or Esc).</li>
+      <li><b>Pick Nya OS</b>Choose the ISO in the Ventoy menu. If it does not start, try Ventoy's "memdisk" mode (press F1 on the ISO), then pick it again.</li>
+    </ol>
+    <p class="note">Without Ventoy, write the ISO to a USB stick with balenaEtcher or Rufus (DD image mode). If the PC refuses to boot, turn off Secure Boot in the BIOS.</p>
+  </div>
+</section>
+
+<section class="band" id="install" style="background:var(--pale)">
+  <div class="wrap cols">
+    <div>
+      <div class="sh"><h2>Try, then install</h2></div>
+      <p>At start, Nya OS asks: <b>Install Nya OS onto the hard drive?</b></p>
+      <p><b>No</b>: you use Nya OS from the stick (live mode). Nothing is written to your PC, nothing is saved.</p>
+      <p><b>Yes</b>: the installer guides you. It prepares the disk, copies Nya OS and makes it bootable. You can also type <code>install</code> later.</p>
+      <p class="note">Installing can erase the chosen disk: save your files first. A virtual machine or a spare PC is the safest place to start.</p>
+    </div>
+    <div class="console" aria-label="Start-up text">
+<div><span class="y">Welcome to Nya OS!</span></div>
+<div> </div>
+<div>You are running from the CD or USB stick (live mode).</div>
+<div>Nothing is saved in live mode.</div>
+<div> </div>
+<div>Install Nya OS onto the hard drive <span class="c">(y or n)?</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="terminal">
+  <div class="wrap">
+    <div class="sh"><h2>The easy terminal</h2><p>Simple words, and an example for each.</p></div>
+    <div class="cols">
+      <div class="console" id="sheet"><button class="copy" type="button" id="copyBtn">Copy</button>
+<div><span class="c">&gt;</span> help              <span class="m"># every command</span></div>
+<div><span class="c">&gt;</span> help copy         <span class="m"># one command, with an example</span></div>
+<div><span class="c">&gt;</span> list Notes</div>
+<div><span class="c">&gt;</span> copy todo.TXT Notes</div>
+<div><span class="c">&gt;</span> open Notes/Monday.MD</div>
+<div><span class="c">&gt;</span> notes Monday</div>
+<div><span class="c">&gt;</span> calc 12*4+7</div>
+<div><span class="c">&gt;</span> tmp install budget</div>
+<div><span class="c">&gt;</span> sudo tmp update</div>
+<div><span class="c">&gt;</span> wallpaper sword</div>
+      </div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td>tmp install</td><td>installs a package from the official repository</td></tr>
+            <tr><td>tmp remove</td><td>removes a package</td></tr>
+            <tr><td>tmp search</td><td>lists packages, or finds one by word</td></tr>
+            <tr><td>tmp list</td><td>shows what is installed</td></tr>
+            <tr><td>delete</td><td>deletes a file or folder, asks first</td></tr>
+            <tr><td>lock</td><td>locks the screen</td></tr>
+            <tr><td>Ctrl+C / Ctrl+V</td><td>copy / paste</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="limits" style="background:var(--pale)">
+  <div class="wrap">
+    <div class="sh"><h2>What Nya OS cannot do</h2><p>It is a TempleOS-family system, so it stays tiny and simple.</p></div>
+    <ul class="limits">
+      <li><b>No Wi-Fi, no Bluetooth</b>There are no drivers for them.</li>
+      <li><b>No modern web browser</b>Web pages of today need much more than TempleOS has.</li>
+      <li><b>No USB storage</b>The USB stick works for booting, not for files.</li>
+      <li><b>No ZIP files yet</b>Planned.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="band" id="faq">
+  <div class="wrap">
+    <div class="sh"><h2>Questions</h2></div>
+    <details><summary>Is it really TempleOS?</summary><p>Nya OS is a fork of ZealOS, which is a modern fork of TempleOS by Terry A. Davis. Same kernel design, same HolyC language (called ZealC), same DolDoc documents. Nya OS adds the apps and the white and blue desktop on top.</p></details>
+    <details><summary>Does it erase my disk?</summary><p>Not in live mode. Only the installer writes to a disk, and only the one you choose.</p></details>
+    <details><summary>Where are my files?</summary><p>In <code>/Home</code>. Notes are in <code>/Home/Notes</code>, the calendar is <code>/Home/Calendar.TXT</code>, packages go in <code>/Home/Packages</code>.</p></details>
+    <details><summary>And updates?</summary><p>Packages come on the Nya OS disk, so <code>tmp update</code> has nothing to download. A new Nya OS version is a new ISO on the download page.</p></details>
+    <details><summary>The PC does not boot from the stick?</summary><p>Turn off Secure Boot, allow USB boot, and with Ventoy try the memdisk mode. A virtual machine (QEMU, VirtualBox) always works.</p></details>
+  </div>
+</section>
+
+<section class="band" id="build" style="background:var(--pale)">
+  <div class="wrap">
+    <div class="sh"><h2>Build the ISO yourself</h2><p>On a Linux PC with QEMU and KVM.</p></div>
+    <div class="console"><div><span class="c">$</span> git clone https://github.com/knsumed/nya-os</div><div><span class="c">$</span> cd nya-os/build</div><div><span class="c">$</span> ./build-iso.sh        <span class="m"># about 10 min, the ISO is in build/</span></div></div>
+  </div>
+</section>
+</main>
+
+<footer class="band" style="padding-block:28px">
+  <div class="wrap">
+    <span>Nya OS 0.2 · based on ZealOS and TempleOS by Terry A. Davis · public domain</span>
+    <a href="https://github.com/knsumed/nya-os">github.com/knsumed/nya-os</a>
+  </div>
+</footer>
+
+<script>
+{
+  const clock = document.getElementById('clock');
+  const tick = () => {
+    const d = new Date();
+    clock.textContent = d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' +
+      d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' · 64-bit';
+  };
+  tick(); setInterval(tick, 20000);
+
+  const btn = document.getElementById('copyBtn');
+  btn.addEventListener('click', async () => {
+    const text = [...document.querySelectorAll('#sheet div')].map(d => d.textContent.replace(/\s+#.*$/, '').replace(/^> /, '')).join('\n');
+    try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; }
+    catch (e) { btn.textContent = 'Select the text'; }
+    setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
+  });
+}
+</script>
+</body>
+</html>
