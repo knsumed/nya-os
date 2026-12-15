@@ -862,6 +862,7 @@ I64 TCPSocketClose(CTCPSocket *tcp_socket)
 		TCPSendFlags(tcp_socket, TCPF_RST);
 
 	// remove from bound list, free associated allocs
+	head = tcp_globals.bound_socket_tree; // Re-read: the tree can change during the waits above.
 
 	node = TCPTreeNodeFind(EndianU16(address->port), head);
 

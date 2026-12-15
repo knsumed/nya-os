@@ -485,67 +485,78 @@ U8 *NyaHttpGet0(U8 *url, I64 *_len, I64 *_status, U8 **_loc, I64 *_kind)
 	return res;
 }
 
+//All downloads run in one network task that never ends. The network code
+//keeps some of what it allocates (DNS cache, socket tree), and memory of a
+//task is freed when the task ends: that used to crash the system.
 class CNyaGetJob
 {
 	U8		*url, *body, *loc;
-	I64		 len, status, kind;
-	CTask	*parent;
-	Bool	 done;
+	I64		 len, status, kind, flags; //flags bit 0: taken by whoever finishes second
 };
 
-U0 NyaGetJobTask(CNyaGetJob *j)
-{//Runs in its own task, so a stuck connection can be stopped.
-	U8	*b, *l = NULL;
-	I64	 len, status, kind;
+CNyaGetJob	*nya_get_job = NULL;
+CTask		*nya_get_srv = NULL;
+
+U0 NyaGetJobFree(CNyaGetJob *j)
+{
+	Free(j->url);
+	Free(j->body);
+	Free(j->loc);
+	Free(j);
+}
+
+U0 NyaGetSrv(I64)
+{
+	CNyaGetJob *j;
 
 	Silent;
-	b = NyaHttpGet0(j->url, &len, &status, &l, &kind);
-	if (b)
+	while (TRUE)
 	{
-		j->body = MAlloc(len + 1, j->parent);
-		MemCopy(j->body, b, len);
-		j->body[len] = 0;
+		if (j = nya_get_job)
+		{
+			j->body = NyaHttpGet0(j->url, &j->len, &j->status, &j->loc, &j->kind);
+			nya_get_job = NULL;
+			if (LBts(&j->flags, 0)) //The browser stopped waiting: clean up here.
+				NyaGetJobFree(j);
+		}
+		Sleep(20);
 	}
-	if (l)
-		j->loc = StrNew(l, j->parent);
-	j->len = len;
-	j->status = status;
-	j->kind = kind;
-	j->done = TRUE;
 }
 
 U8 *NyaHttpGet(U8 *url, I64 *_len, I64 *_status, U8 **_loc, I64 *_kind, I64 secs=40)
-{//NyaHttpGet0 with a time limit.
-	CNyaGetJob	 j;
-	CTask		*t;
-	I64			 end;
+{//NyaHttpGet0 in the network task, with a time limit.
+	CNyaGetJob	*j;
+	I64			 end = counts.jiffies + secs * JIFFY_FREQ;
+	U8			*res = NULL;
 
-	MemSet(&j, 0, sizeof(CNyaGetJob));
-	j.url = url;
-	j.parent = Fs;
-	j.status = -4;
-	t = Spawn(&NyaGetJobTask, &j, "NyaWebGet",, Fs);
-	end = counts.jiffies + secs * JIFFY_FREQ;
-	while (!j.done && counts.jiffies < end && TaskValidate(t))
-		Sleep(50);
-	if (!j.done)
-	{
-		if (TaskValidate(t))
-			Kill(t);
-		Free(j.body);
-		Free(j.loc);
-		j.body = NULL;
-		j.loc = NULL;
-		j.len = 0;
-		j.kind = 0;
-		if (j.status >= 0)
-			j.status = -4;
+	*_len = 0;
+	*_status = -4;
+	*_loc = NULL;
+	*_kind = 0;
+	if (!TaskValidate(nya_get_srv))
+		nya_get_srv = Spawn(&NyaGetSrv, NULL, "Nya Network",, sys_task);
+	while (nya_get_job && counts.jiffies < end) //One download at a time
+		Sleep(20);
+	if (nya_get_job)
+		return NULL;
+	j = CAlloc(sizeof(CNyaGetJob), sys_task);
+	j->url = StrNew(url, sys_task);
+	j->status = -4;
+	nya_get_job = j;
+	while (!Bt(&j->flags, 0) && counts.jiffies < end)
+		Sleep(20);
+	if (LBts(&j->flags, 0))
+	{//Finished: take the results.
+		res = j->body;
+		*_len = j->len;
+		*_status = j->status;
+		*_loc = j->loc;
+		*_kind = j->kind;
+		j->body = NULL;
+		j->loc = NULL;
+		NyaGetJobFree(j);
 	}
-	*_len = j.len;
-	*_status = j.status;
-	*_loc = j.loc;
-	*_kind = j.kind;
-	return j.body;
+	return res;
 }
 
 //---------------- Characters ----------------
