@@ -131,6 +131,7 @@ footer a{color:var(--yellow)}
   <nav aria-label="Sections">
     <a href="#features">Features</a>
     <a href="#download">Download</a>
+    <a href="#vm">VM</a>
     <a href="#ventoy">Ventoy</a>
     <a href="#install">Install</a>
     <a href="#terminal">Terminal</a>
@@ -219,6 +220,18 @@ Unknown command 'lsit'. Did you mean <span class="c">list</span>?
         <li><span>Screen</span>1024 × 768 is best</li>
         <li><span>Keyboard</span>US layout, PS/2 or USB with legacy support</li>
       </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="vm" style="background:var(--pale)">
+  <div class="wrap">
+    <div class="sh"><h2>Try it in a virtual machine</h2><p>The safest way to start. Put the disk and the CD on <b>SATA (AHCI)</b>, not IDE.</p></div>
+    <div class="apps">
+      <article class="app"><h3>QEMU <small>easiest</small></h3><p>Get <code>vm/run-qemu.sh</code> (Linux, macOS) or <code>run-qemu.bat</code> (Windows) from GitHub, then: <code>./run-qemu.sh Nya-OS-&lt;date&gt;.iso</code>. After install, run it with no ISO.</p></article>
+      <article class="app"><h3>VirtualBox <small>script</small></h3><p><code>make-virtualbox-vm.sh Nya-OS-&lt;date&gt;.iso</code> makes a ready VM. By hand: type Other, Other/Unknown (64-bit), 1 GB, a SATA (AHCI) controller with the disk and the CD, no IDE.</p></article>
+      <article class="app"><h3>VMware</h3><p>New VM from the ISO, guest Other 64-bit, 1 GB. Switch the CD and the disk from IDE to SATA before the first start.</p></article>
+      <article class="app"><h3>Install in the VM</h3><p>Answer <b>Y</b> to install, <b>I</b> for a new installation, <b>L</b> for the boot loader, <b>Y</b> to reboot. The VM disk is prepared by itself.</p></article>
     </div>
   </div>
 </section>

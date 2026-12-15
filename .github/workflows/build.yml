@@ -48,6 +48,11 @@ jobs:
         timeout-minutes: 10
         run: build/test/boot-test.sh build/Nya-OS-[0-9]*.iso shots
 
+      - name: Install test in a VM
+        timeout-minutes: 10
+        continue-on-error: true
+        run: build/test/install-test.sh build/Nya-OS-[0-9]*.iso shots
+
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
