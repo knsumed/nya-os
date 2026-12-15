@@ -64,6 +64,10 @@ code{font-family:inherit;background:var(--pale);padding:0 4px;overflow-wrap:anyw
 
 /* apps as little windows */
 .apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px}
+.walls{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px}
+.walls figure{margin:0;border:3px double var(--blue);background:#fff}
+.walls img{display:block;width:100%;height:auto}
+.walls figcaption{padding:8px 10px}
 .app{border:3px double var(--blue);background:#fff}
 .app h3{background:var(--blue);color:#fff;font-size:24px;padding:2px 10px;display:flex;justify-content:space-between}
 .app h3 small{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--lcyan);align-self:center}
@@ -130,6 +134,7 @@ footer a{color:var(--yellow)}
   <b>NYA OS</b>
   <nav aria-label="Sections">
     <a href="#features">Features</a>
+    <a href="#wallpapers">Wallpapers</a>
     <a href="#download">Download</a>
     <a href="#vm">VM</a>
     <a href="#ventoy">Ventoy</a>
@@ -184,14 +189,29 @@ Unknown command 'lsit'. Did you mean <span class="c">list</span>?
     <div class="sh"><h2>What is inside</h2><p>Every app is in the top bar, and has a simple command.</p></div>
     <div class="apps">
       <article class="app"><h3>Terminal <small>help</small></h3><p>Type <code>help</code>: every command with an example. Simple words: <code>list</code>, <code>open</code>, <code>copy</code>, <code>move</code>, <code>delete</code>, <code>mkdir</code>, <code>cd</code>. A typo? It suggests the right command. HolyC still works too.</p></article>
-      <article class="app"><h3>Windows <small>Alt+arrows</small></h3><p>New windows open in the center. Drag them by the title, resize them by the corner. Alt+Left and Alt+Right: half screen. Alt+Up: full screen. Alt+Down: center.</p></article>
+      <article class="app"><h3>Windows <small>Alt+arrows</small></h3><p>New windows open in the center. Drag them by the title: an outline follows the mouse. Resize them by the corner grip or the left edge, or with Alt+Shift+arrows. Alt+Left and Alt+Right: half screen. Alt+Up: full screen. Alt+Down: center.</p></article>
+      <article class="app"><h3>Nya Web <small>web</small></h3><p>A small web browser for text and links. <code>web example.com</code>, or type words to search: <code>web cat videos</code>. Secure sites open through FrogFind, which makes them simple.</p></article>
       <article class="app"><h3>Notes <small>.MD</small></h3><p>Markdown notes in <code>~/Notes</code>, a plain text editor and a formatted preview: titles, lists and checkboxes. <code>notes Monday</code></p></article>
       <article class="app"><h3>Calendar <small>reminders</small></h3><p>Month, week and day views. Add an event with N or <code>calendar add</code>. A reminder pops up 15 minutes before.</p></article>
       <article class="app"><h3>Calculator <small>calc</small></h3><p>A window with big buttons, or quick math in the terminal: <code>calc (2+3)*4/5</code>.</p></article>
       <article class="app"><h3>Packages <small>tmp</small></h3><p><code>tmp install budget</code>, <code>tmp remove</code>, <code>tmp search</code>, or the Packages window. Official repository only, it comes on the disk.</p></article>
-      <article class="app"><h3>Wallpaper</h3><p>Temple, Sword and scales, or plain blue. Top bar &gt; Wallpaper, or <code>wallpaper sword</code>.</p></article>
+      <article class="app"><h3>Wallpaper <small>themes</small></h3><p>Six wallpapers, and each one sets the colours of the whole desktop. Top bar &gt; Wallpaper, or <code>wallpaper neko</code>.</p></article>
       <article class="app"><h3>Lock <small>password</small></h3><p><code>password</code> sets it. It is asked at start, and when you click Lock in the top bar.</p></article>
       <article class="app"><h3>Light</h3><p>The whole system is a few MB and boots in seconds. 512 MB of RAM is enough.</p></article>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="wallpapers">
+  <div class="wrap">
+    <div class="sh"><h2>Wallpapers and colour themes</h2><p>Each wallpaper gives the desktop its own colours: windows, bar and buttons follow it. Shown here as Nya OS draws them, with 16 colours.</p></div>
+    <div class="walls">
+      <figure><img src="wallpapers/sword-cyan.jpg" alt="Sword and scales on cyan" loading="lazy"><figcaption><code>wallpaper sword</code></figcaption></figure>
+      <figure><img src="wallpapers/great-wave.jpg" alt="The Great Wave, black and white" loading="lazy"><figcaption><code>wallpaper wave</code></figcaption></figure>
+      <figure><img src="wallpapers/neko.jpg" alt="Neko girl on light blue" loading="lazy"><figcaption><code>wallpaper neko</code></figcaption></figure>
+      <figure><img src="wallpapers/elephant-cyan.jpg" alt="Elephant on cyan" loading="lazy"><figcaption><code>wallpaper elephant</code></figcaption></figure>
+      <figure><img src="wallpapers/sword-rose.jpg" alt="Sword and scales on rose" loading="lazy"><figcaption><code>wallpaper sword rose</code></figcaption></figure>
+      <figure><img src="wallpapers/elephant-rose.jpg" alt="Elephant on rose" loading="lazy"><figcaption><code>wallpaper elephant rose</code></figcaption></figure>
     </div>
   </div>
 </section>
@@ -226,7 +246,7 @@ Unknown command 'lsit'. Did you mean <span class="c">list</span>?
 
 <section class="band" id="vm" style="background:var(--pale)">
   <div class="wrap">
-    <div class="sh"><h2>Try it in a virtual machine</h2><p>The safest way to start. Put the disk and the CD on <b>SATA (AHCI)</b>, not IDE.</p></div>
+    <div class="sh"><h2>Try it in a virtual machine</h2><p>The safest way to start. Put the disk and the CD on <b>SATA (AHCI)</b>, not IDE, and use an <b>AMD PCnet</b> network card for the web browser. The scripts do both.</p></div>
     <div class="apps">
       <article class="app"><h3>GNOME Boxes <small>script</small></h3><p>Get <code>vm/make-boxes-vm.sh</code> from GitHub, run <code>./make-boxes-vm.sh Nya-OS-&lt;date&gt;.iso</code>, then open Boxes and start <b>Nya OS</b>. Boxes from Flatpak works too.</p></article>
       <article class="app"><h3>QEMU</h3><p>Get <code>vm/run-qemu.sh</code> (Linux, macOS) or <code>run-qemu.bat</code> (Windows) from GitHub, then: <code>./run-qemu.sh Nya-OS-&lt;date&gt;.iso</code>. After install, run it with no ISO.</p></article>
@@ -309,7 +329,7 @@ Unknown command 'lsit'. Did you mean <span class="c">list</span>?
     <div class="sh"><h2>What Nya OS cannot do</h2><p>It is a TempleOS-family system, so it stays tiny and simple.</p></div>
     <ul class="limits">
       <li><b>No Wi-Fi, no Bluetooth</b>There are no drivers for them.</li>
-      <li><b>No modern web browser</b>Web pages of today need much more than TempleOS has.</li>
+      <li><b>Text-only web</b>Nya Web shows text and links: no pictures, videos or JavaScript.</li>
       <li><b>No USB storage</b>The USB stick works for booting, not for files.</li>
       <li><b>No ZIP files yet</b>Planned.</li>
     </ul>
@@ -319,7 +339,8 @@ Unknown command 'lsit'. Did you mean <span class="c">list</span>?
 <section class="band" id="faq">
   <div class="wrap">
     <div class="sh"><h2>Questions</h2></div>
-    <details><summary>Is it really TempleOS?</summary><p>Nya OS is a fork of ZealOS, which is a modern fork of TempleOS by Terry A. Davis. Same kernel design, same HolyC language (called ZealC), same DolDoc documents. Nya OS adds the apps and the white and blue desktop on top.</p></details>
+    <details><summary>Is it really TempleOS?</summary><p>Nya OS is a fork of ZealOS, which is a modern fork of TempleOS by Terry A. Davis. Same kernel design, same HolyC language (called ZealC), same DolDoc documents. Nya OS adds the apps, the web browser and the themed desktop on top.</p></details>
+    <details><summary>The web browser says "No network card found"?</summary><p>Nya OS knows wired cards: AMD PCnet, Intel E1000 (82545EM) and Realtek RTL8139. In a virtual machine, pick a PCnet card (VirtualBox: PCnet-FAST III). The scripts in <code>vm/</code> do it for you.</p></details>
     <details><summary>Does it erase my disk?</summary><p>Not in live mode. Only the installer writes to a disk, and only the one you choose.</p></details>
     <details><summary>Where are my files?</summary><p>In <code>/Home</code>. Notes are in <code>/Home/Notes</code>, the calendar is <code>/Home/Calendar.TXT</code>, packages go in <code>/Home/Packages</code>.</p></details>
     <details><summary>And updates?</summary><p>Packages come on the Nya OS disk, so <code>tmp update</code> has nothing to download. A new Nya OS version is a new ISO on the download page.</p></details>
