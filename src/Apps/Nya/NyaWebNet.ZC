@@ -1639,7 +1639,7 @@ U0 NyaWebPrintPage(U8 *st)
 		if (p[1])
 		{
 			if (n < WEB_IMGS_MAX)
-				NyaImgShow(p[1] - 'A');
+				"$$FG,DKGRAY$$[picture]$$FG$$\n"; //NyaImgShow is off: it froze the system in tests.
 			n++;
 			p += 2;
 		}
