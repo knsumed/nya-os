@@ -45,17 +45,42 @@ U8 *NyaPkgDir(I64 i)
 	return MStrPrint("~/Packages/%s", nya_pkg_name[i]);
 }
 
-public Bool NyaPkgInstalled(I64 i)
-{
-	U8	*st;
-	Bool res;
+Bool nya_pkg_inst[NYA_PKGS_NUM];
+Bool nya_pkg_inst_ok = FALSE;
 
-	if (!(0 <= i < NYA_PKGS_NUM) || !IsDir("~/Packages"))
-		return FALSE;
-	st = MStrPrint("~/Packages/%s/Run.ZC", nya_pkg_name[i]);
-	res = FileFind(st);
+Bool NyaPkgCheck(I64 i)
+{//Look on the disk, without printing errors.
+	U8	*st;
+	Bool res = FALSE, old_silent = Silent;
+
+	st = MStrPrint("~/Packages/%s", nya_pkg_name[i]);
+	if (IsDir("~/Packages") && IsDir(st))
+	{
+		Free(st);
+		st = MStrPrint("~/Packages/%s/Run.ZC", nya_pkg_name[i]);
+		res = FileFind(st);
+	}
 	Free(st);
+	Silent(old_silent);
 	return res;
+}
+
+public U0 NyaPkgRefresh()
+{//Read which packages are installed (only when something changes).
+	I64 i;
+
+	for (i = 0; i < NYA_PKGS_NUM; i++)
+		nya_pkg_inst[i] = NyaPkgCheck(i);
+	nya_pkg_inst_ok = TRUE;
+}
+
+public Bool NyaPkgInstalled(I64 i)
+{//Cached: safe to call while drawing.
+	if (!(0 <= i < NYA_PKGS_NUM))
+		return FALSE;
+	if (!nya_pkg_inst_ok)
+		NyaPkgRefresh;
+	return nya_pkg_inst[i];
 }
 
 Bool NyaPkgWritable()
@@ -86,13 +111,18 @@ public Bool NyaPkgInstall(U8 *name)
 	if (!NyaPkgWritable)
 		return FALSE;
 	if (!IsDir("~/Packages"))
+	{
+		Silent;
 		DirMake("~/Packages");
+		Silent(OFF);
+	}
 	dir = NyaPkgDir(i);
 	"Installing %s from the official repository...\n", nya_pkg_name[i];
 	Silent;
 	CopyTree(nya_pkg_src[i], dir);
 	Silent(OFF);
 	Free(dir);
+	NyaPkgRefresh;
 	if (NyaPkgInstalled(i))
 	{
 		"$$GREEN$$%s installed.$$FG$$ Start it by typing: %s\n", nya_pkg_name[i], nya_pkg_name[i];
@@ -119,6 +149,7 @@ public Bool NyaPkgRemove(U8 *name)
 	DelTree(dir);
 	Silent(OFF);
 	Free(dir);
+	NyaPkgRefresh;
 	"$$GREEN$$%s removed.$$FG$$\n", nya_pkg_name[i];
 	return TRUE;
 }
@@ -172,6 +203,7 @@ public U0 NyaTmpCmd(U8 *cmd=NULL, U8 *name=NULL)
 		"  tmp remove <name>     remove a package      Example: tmp remove budget\n"
 		"  tmp list              show installed packages\n"
 		"  tmp update            check for updates\n"
+		"  tmp window            open the Packages window\n"
 		"Then start a package by typing its name, like: budget\n"
 		"(sudo tmp ... works too)\n";
 	}
@@ -197,6 +229,8 @@ public U0 NyaTmpCmd(U8 *cmd=NULL, U8 *name=NULL)
 		"$$GREEN$$Everything is up to date.$$FG$$ Packages come with your Nya OS disk.\n";
 	else if (!StrICompare(cmd, "run"))
 		NyaPkgRun(name);
+	else if (!StrICompare(cmd, "window") || !StrICompare(cmd, "gui"))
+		NyaLaunch("NyaPackages");
 	else
 		"tmp: unknown action '%s'. Type: tmp help\n", cmd;
 }
@@ -241,6 +275,7 @@ public U0 NyaPackages()
 {//Packages window.
 	I64 code, a1, a2, i, y, w;
 
+	NyaPkgRefresh;
 	NyaAppStart("Packages", 70, 46, &NyaPkgDraw);
 	while (TRUE)
 	{

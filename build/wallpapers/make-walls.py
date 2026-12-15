@@ -31,8 +31,8 @@ W, H = SCREEN_W, SCREEN_H - BAR_H
 # Nya base palette (slot meaning kept: 0 black text, 1 accent, 9 light accent, 15 white)
 BASE = [0x10104A, 0x0000AA, 0x00A35C, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xAA5500, 0xC9C9E6,
         0x7474B8, 0x3A3AE0, 0x7CFF9E, 0x55FFFF, 0xFF6B6B, 0xFF55FF, 0xFFFF55, 0xFFFFFF]
-CLAIMABLE = [2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14]
-TEXT_SLOTS = {2, 3, 4, 5, 6, 8}  # used for text on white: must stay dark enough
+CLAIMABLE = [3, 5, 6, 10, 11, 12, 13]  # 2,4,7,8,14 stay fixed: the apps draw with them
+TEXT_SLOTS = {3, 5, 6}  # used for text on white: must stay dark enough
 
 # file, black, accent, light accent
 WALLS = [

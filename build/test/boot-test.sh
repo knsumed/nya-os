@@ -67,6 +67,10 @@ shot 03-help
 type_text "calc 12*4+7"
 type_text "tmp search"
 shot 04-commands
+type_text "tmp window"
+sleep 6
+shot 04b-packages
+mon "sendkey esc"; sleep 2
 type_text "cal"
 sleep 4
 shot 05-calendar
