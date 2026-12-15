@@ -18,8 +18,9 @@ Nya OS adds what you need to work on top of ZealOS:
 | Simple terminal commands with examples | `help`, `list`, `open`, `copy`, `move`, `delete`, `mkdir`, `cd` |
 | Window snapping | Alt+Left, Alt+Right, Alt+Up (maximize), Alt+Down (center) |
 | Window resizing | drag the corner grip or the left edge, or Alt+Shift+arrows |
-| Screen lock and start-up password | `password`, then `lock` |
-| Installer | answer Yes at start, or type `install` |
+| Screen lock and start-up password | click Lock: the first time it asks you to choose a password |
+| Simple installer: one disk, one question, three steps | answer y at start, or type `install` |
+| Easy-to-read font (the thin classic one is still there) | `font`, `font classic`, `font nya` |
 
 New windows open centered. Drag a window by its title: an outline follows the mouse
 and the window lands where you let go. Resize it the same way by its corner grip.
