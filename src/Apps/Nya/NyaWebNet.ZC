@@ -1547,8 +1547,11 @@ png_fail:
 
 CDC *NyaImgDither(U8 *rgb, I64 w, I64 h)
 {//Picture in the 16 desktop colours, with Floyd-Steinberg dithering.
+//DCNew keeps only width & ~7 bytes a row, so the extra columns are cut
+	//off: writing them would run past the end of the picture memory.
 	CBGR24	 pal[COLORS_NUM];
-	CDC		*dc = DCNew(w, h);
+	I64		 w8 = w & ~7;
+	CDC		*dc = DCNew(w8, h);
 	I64		*err = CAlloc((w + 2) * 3 * 2 * sizeof(I64)), *cur, *nxt, *tmp;
 	I64		 x, y, i, k, best, bd, d, dr, dg, db, r, g, b, er, eg, eb;
 	U8		*p;
@@ -1559,7 +1562,7 @@ CDC *NyaImgDither(U8 *rgb, I64 w, I64 h)
 	for (y = 0; y < h; y++)
 	{
 		MemSet(nxt, 0, (w + 2) * 3 * sizeof(I64));
-		for (x = 0; x < w; x++)
+		for (x = 0; x < w8; x++)
 		{
 			p = rgb + (y * w + x) * 3;
 			i = (x + 1) * 3;
@@ -1621,6 +1624,12 @@ U0 NyaImgShow(I64 n)
 		return;
 	}
 	Free(data);
+	if (w < 8)
+	{
+		Free(rgb);
+		"$$FG,DKGRAY$$[picture]$$FG$$\n";
+		return;
+	}
 	dc = NyaImgDither(rgb, w, h);
 	Free(rgb);
 	elems = DC2Sprite(dc);

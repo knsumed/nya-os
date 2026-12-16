@@ -67,6 +67,16 @@ jobs:
           git tag -f latest
           git push -f origin latest
 
+      - name: Fixed-name copy and remove old ISOs from the release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/Nya-OS-[0-9]*.iso build/Nya-OS.iso
+          for a in $(gh release view latest --json assets -q '.assets[].name' 2>/dev/null | grep '\.iso$'); do
+            [ -f "build/$a" ] || gh release delete-asset latest "$a" -y || true
+          done
+
       - name: Publish release
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
@@ -76,9 +86,10 @@ jobs:
           make_latest: true
           body: |
             Nya OS, built from ${{ github.sha }}.
-            Download **Nya-OS-*.iso** (not the BIOS one) and copy it to your Ventoy USB stick,
+            Download **Nya-OS.iso** (same as Nya-OS-<date>.iso; not the BIOS one) and copy it to your Ventoy USB stick,
             or write it to a USB stick or CD. It boots on 64-bit PCs, BIOS and UEFI.
             Nya-OS-BIOS-*.iso is the old-style BIOS-only CD image.
           files: |
+            build/Nya-OS.iso
             build/Nya-OS-*.iso
             shots/*.png

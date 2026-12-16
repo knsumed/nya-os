@@ -1,12 +1,12 @@
 #!/bin/sh
 # Make a "Nya OS" virtual machine that shows up in GNOME Boxes.
-#   ./make-boxes-vm.sh Nya-OS-<date>.iso
+#   ./make-boxes-vm.sh Nya-OS.iso
 # Works with Boxes from your distribution and with the Flatpak version.
 # Nya OS needs its disk and CD on SATA (AHCI), so we define the VM ourselves
 # instead of letting Boxes pick virtio, which Nya OS cannot use.
 # The network card is an AMD PCnet, which the Nya OS web browser can use.
 set -e
-[ -f "$1" ] || { echo "Give the ISO file: $0 Nya-OS-<date>.iso"; exit 1; }
+[ -f "$1" ] || { echo "Give the ISO file: $0 Nya-OS.iso"; exit 1; }
 ISO="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 
 if command -v flatpak > /dev/null && flatpak info org.gnome.Boxes > /dev/null 2>&1 && ! command -v gnome-boxes > /dev/null; then
