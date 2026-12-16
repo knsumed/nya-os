@@ -13,6 +13,7 @@
 #include "::/Apps/Nya/NyaWeb"
 #include "::/Apps/Nya/NyaPaint"
 #include "::/Apps/Nya/NyaMusic"
+#include "::/Apps/Nya/NyaSnake"
 #include "::/Apps/Nya/NyaShell"
 #include "::/Apps/Nya/NyaSettings"
 #include "::/Apps/Nya/NyaLauncher"

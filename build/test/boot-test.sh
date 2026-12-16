@@ -91,6 +91,11 @@ sleep 8
 mon "sendkey spc"; sleep 3
 shot 04g-music
 mon "sendkey esc"; sleep 3
+type_text "snake"
+sleep 8
+mon "sendkey up"; sleep 1; mon "sendkey right"; sleep 1
+shot 04g2-snake
+mon "sendkey esc"; sleep 3
 type_text "settings"
 sleep 8
 shot 04h-settings

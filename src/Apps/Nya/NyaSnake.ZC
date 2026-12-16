@@ -1,0 +1,340 @@
+//Nya Snake: the classic snake game in a plain TempleOS style window.
+//Arrows or WASD move, Space pauses, Esc closes.
+//Eat the red food to grow. Do not hit the wall or yourself.
+
+#help_index "Nya/Snake"
+
+#define NK_W		32		//Board size in cells
+#define NK_H		22
+#define NK_MAX		(NK_W * NK_H)
+#define NK_TOP		24		//Pixels above the board
+
+#define NK_READY	0
+#define NK_PLAY		1
+#define NK_PAUSE	2
+#define NK_OVER		3
+
+I64 nk_x[NK_MAX + 1], nk_y[NK_MAX + 1], nk_len, nk_dir, nk_turn[2], nk_turns,
+	nk_fx, nk_fy, nk_score, nk_best, nk_state, nk_step_t, nk_sound_t;
+Bool nk_new_best;
+
+I64 NkCell(CTask *task)
+{//Cell size in pixels, so the board fits the window.
+	return MaxI64(4, MinI64((task->pix_width - 16) / NK_W, (task->pix_height - NK_TOP - 20) / NK_H));
+}
+
+I64 NkLeft(CTask *task)
+{
+	return (task->pix_width - NkCell(task) * NK_W) / 2;
+}
+
+Bool NkOnSnake(I64 x, I64 y, I64 from=0)
+{
+	I64 i;
+
+	for (i = from; i < nk_len; i++)
+		if (nk_x[i] == x && nk_y[i] == y)
+			return TRUE;
+	return FALSE;
+}
+
+U0 NkFood()
+{//Put the food on a free cell.
+	I64 i;
+
+	if (nk_len >= NK_MAX)
+		return;
+	for (i = 0; i < 2000; i++)
+	{
+		nk_fx = RandU16 % NK_W;
+		nk_fy = RandU16 % NK_H;
+		if (!NkOnSnake(nk_fx, nk_fy))
+			return;
+	}
+	for (nk_fy = 0; nk_fy < NK_H; nk_fy++)
+		for (nk_fx = 0; nk_fx < NK_W; nk_fx++)
+			if (!NkOnSnake(nk_fx, nk_fy))
+				return;
+}
+
+U0 NkBestLoad()
+{
+	U8 *st;
+
+	nk_best = 0;
+	if (FileFind("~/SnakeBest.TXT") && (st = FileRead("~/SnakeBest.TXT")))
+	{
+		nk_best = Str2I64(st);
+		Free(st);
+	}
+}
+
+U0 NkBestSave()
+{
+	U8 buf[32];
+
+	StrPrint(buf, "%d", nk_best);
+	try
+	{
+		FileWrite("~/SnakeBest.TXT", buf, StrLen(buf));
+	}
+	catch
+	{
+		Fs->catch_except = TRUE;
+	}
+}
+
+U0 NkReset()
+{
+	I64 i;
+
+	nk_len = 4;
+	for (i = 0; i < nk_len; i++)
+	{
+		nk_x[i] = NK_W / 2 - i;
+		nk_y[i] = NK_H / 2;
+	}
+	nk_dir = 0;
+	nk_turns = 0;
+	nk_score = 0;
+	nk_new_best = FALSE;
+	nk_state = NK_READY;
+	NkFood;
+}
+
+I64 NkDelay()
+{//Milliseconds between steps: faster as the snake grows.
+	return MaxI64(55, 150 - nk_score * 3);
+}
+
+U0 NkBeep(I64 ona, I64 ms)
+{
+	Sound(ona);
+	nk_sound_t = counts.jiffies + ms;
+}
+
+U0 NkTurn(I64 d)
+{//Queue a turn. Two can wait, so quick key presses are not lost.
+	I64 last;
+
+	if (nk_state == NK_OVER)
+		return;
+	if (nk_state != NK_PLAY)
+	{
+		nk_state = NK_PLAY;
+		nk_step_t = counts.jiffies;
+	}
+	if (nk_turns)
+		last = nk_turn[nk_turns - 1];
+	else
+		last = nk_dir;
+	if (d != last && d != (last + 2) % 4 && nk_turns < 2)
+		nk_turn[nk_turns++] = d;
+}
+
+U0 NkStep()
+{
+	I64 nx, ny, i;
+	Bool eat;
+
+	if (nk_turns)
+	{
+		nk_dir = nk_turn[0];
+		nk_turn[0] = nk_turn[1];
+		nk_turns--;
+	}
+	nx = nk_x[0];
+	ny = nk_y[0];
+	switch (nk_dir)
+	{
+		case 0: nx++; break;
+		case 1: ny++; break;
+		case 2: nx--; break;
+		case 3: ny--; break;
+	}
+	eat = nx == nk_fx && ny == nk_fy;
+	//The tail moves away this step unless the snake grows.
+	if (!(0 <= nx < NK_W) || !(0 <= ny < NK_H) ||
+		(eat && NkOnSnake(nx, ny)) ||
+		(!eat && NkOnSnake(nx, ny, 0) && !(nx == nk_x[nk_len - 1] && ny == nk_y[nk_len - 1])))
+	{
+		nk_state = NK_OVER;
+		NkBeep(30, 400);
+		if (nk_score > nk_best)
+		{
+			nk_best = nk_score;
+			nk_new_best = TRUE;
+			NkBestSave;
+		}
+		return;
+	}
+	for (i = nk_len; i > 0; i--)
+	{
+		nk_x[i] = nk_x[i - 1];
+		nk_y[i] = nk_y[i - 1];
+	}
+	nk_x[0] = nx;
+	nk_y[0] = ny;
+	if (eat)
+	{
+		nk_len++;
+		nk_score++;
+		NkBeep(72, 40);
+		NkFood;
+	}
+}
+
+U0 NkCenter(CDC *dc, CTask *task, I64 y, U8 *st)
+{
+	GrPrint(dc, (task->pix_width - StrLen(st) * FONT_WIDTH) / 2, y, "%s", st);
+}
+
+U0 NyaSnakeDraw(CTask *task, CDC *dc)
+{
+	I64 w = task->pix_width, h = task->pix_height, c = NkCell(task), l = NkLeft(task),
+		bw = c * NK_W, bh = c * NK_H, i, x, y;
+	U8 buf[64];
+
+	dc->color = WHITE;
+	GrRect(dc, 0, 0, w, h);
+
+	//Score line
+	dc->color = BLUE;
+	GrPrint(dc, l, 6, "Score:");
+	dc->color = BLACK;
+	GrPrint(dc, l + 7 * FONT_WIDTH, 6, "%d", nk_score);
+	dc->color = BLUE;
+	StrPrint(buf, "Best: %d", nk_best);
+	GrPrint(dc, l + bw - StrLen(buf) * FONT_WIDTH, 6, "%s", buf);
+	NkCenter(dc, task, 6, "SNAKE");
+
+	//Board: double blue line, dotted grid like graph paper
+	dc->color = BLUE;
+	GrBorder(dc, l - 2, NK_TOP - 2, l + bw + 1, NK_TOP + bh + 1);
+	GrBorder(dc, l - 4, NK_TOP - 4, l + bw + 3, NK_TOP + bh + 3);
+	dc->color = LTGRAY;
+	for (y = 1; y < NK_H; y++)
+		for (x = 1; x < NK_W; x++)
+			GrPlot(dc, l + x * c, NK_TOP + y * c);
+
+	//Food
+	dc->color = RED;
+	GrRect(dc, l + nk_fx * c + 1, NK_TOP + nk_fy * c + 1, c - 2, c - 2);
+
+	//Snake: green body, dark head with eyes
+	for (i = nk_len - 1; i >= 0; i--)
+	{
+		x = l + nk_x[i] * c;
+		y = NK_TOP + nk_y[i] * c;
+		if (i)
+			dc->color = GREEN;
+		else
+			dc->color = DKGRAY;
+		GrRect(dc, x + 1, y + 1, c - 1, c - 1);
+	}
+	dc->color = YELLOW;
+	x = l + nk_x[0] * c + c / 2;
+	y = NK_TOP + nk_y[0] * c + c / 2;
+	if (nk_dir & 1)
+	{
+		GrPlot(dc, x - 2, y);
+		GrPlot(dc, x + 2, y);
+	}
+	else
+	{
+		GrPlot(dc, x, y - 2);
+		GrPlot(dc, x, y + 2);
+	}
+
+	//Messages in a white box with a blue border
+	if (nk_state != NK_PLAY)
+	{
+		y = NK_TOP + bh / 2 - 14;
+		dc->color = WHITE;
+		GrRect(dc, l + bw / 2 - 120, y - 8, 240, 36);
+		dc->color = BLUE;
+		GrBorder(dc, l + bw / 2 - 120, y - 8, l + bw / 2 + 119, y + 27);
+		if (nk_state == NK_READY)
+		{
+			NkCenter(dc, task, y, "Press an arrow key");
+			dc->color = DKGRAY;
+			NkCenter(dc, task, y + 12, "Eat the red food");
+		}
+		else if (nk_state == NK_PAUSE)
+		{
+			NkCenter(dc, task, y, "Paused");
+			dc->color = DKGRAY;
+			NkCenter(dc, task, y + 12, "Space: go on");
+		}
+		else
+		{
+			dc->color = RED;
+			if (nk_new_best)
+				NkCenter(dc, task, y, "Game over - new best!");
+			else
+				NkCenter(dc, task, y, "Game over");
+			dc->color = DKGRAY;
+			NkCenter(dc, task, y + 12, "Space: play again");
+		}
+	}
+
+	dc->color = DKGRAY;
+	GrPrint(dc, l, h - FONT_HEIGHT - 4, "Arrows/WASD:Move  Space:Pause  Esc:Close");
+}
+
+public U0 NyaSnake()
+{//Snake game window.
+	I64 code, a1, a2, sc;
+
+	NkBestLoad;
+	NkReset;
+	nk_sound_t = 0;
+	NyaAppStart("Snake", 52, 41, &NyaSnakeDraw);
+	WinFocus(Fs);
+	while (TRUE)
+	{
+		code = MessageScan(&a1, &a2, 1 << MESSAGE_KEY_DOWN);
+		if (code == MESSAGE_KEY_DOWN)
+		{
+			sc = a2.u8[0];
+			if (a1 == CH_ESC || a1 == CH_SHIFT_ESC)
+				break;
+			else if (a1 == CH_SPACE || a1 == '\n' || a1 == 'p' || a1 == 'P')
+			{
+				if (nk_state == NK_PLAY)
+					nk_state = NK_PAUSE;
+				else if (nk_state == NK_OVER)
+					NkReset;
+				else
+				{
+					nk_state = NK_PLAY;
+					nk_step_t = counts.jiffies;
+				}
+			}
+			else if (sc == SC_CURSOR_RIGHT || a1 == 'd' || a1 == 'D')
+				NkTurn(0);
+			else if (sc == SC_CURSOR_DOWN || a1 == 's' || a1 == 'S')
+				NkTurn(1);
+			else if (sc == SC_CURSOR_LEFT || a1 == 'a' || a1 == 'A')
+				NkTurn(2);
+			else if (sc == SC_CURSOR_UP || a1 == 'w' || a1 == 'W')
+				NkTurn(3);
+		}
+		else
+		{
+			if (nk_state == NK_PLAY && counts.jiffies - nk_step_t >= NkDelay)
+			{
+				nk_step_t = counts.jiffies;
+				NkStep;
+			}
+			if (nk_sound_t && counts.jiffies >= nk_sound_t)
+			{
+				Sound;
+				nk_sound_t = 0;
+			}
+			Sleep(10);
+		}
+	}
+	Sound;
+	NyaAppEnd;
+}

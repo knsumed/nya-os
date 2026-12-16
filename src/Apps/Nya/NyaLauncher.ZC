@@ -4,20 +4,20 @@
 
 #help_index "Nya/Launcher"
 
-#define NL_APPS		14
+#define NL_APPS		15
 #define NL_ROW_H	12
 #define NL_TOP		36
 
 U8 *nl_names[NL_APPS] = {
-	"Terminal", "Web", "Notes", "Paint", "Music", "Calculator", "Calendar",
+	"Terminal", "Web", "Notes", "Paint", "Music", "Snake", "Calculator", "Calendar",
 	"Packages", "Settings", "Wallpaper", "Network", "System info", "Help", "Lock"};
 U8 *nl_desc[NL_APPS] = {
-	"type commands", "web browser", "Markdown notes", "draw pictures", "songs (PC speaker)",
+	"type commands", "web browser", "Markdown notes", "draw pictures", "songs (PC speaker)", "snake game",
 	"calculator", "dates and events", "install apps (tmp)", "preferences", "change background",
 	"connect to the internet", "logo, RAM and disk", "list of commands", "lock the screen"};
 U8 *nl_words[NL_APPS] = {
 	"shell command console", "browser internet search https", "text markdown write",
-	"draw picture image art", "song player sound audio", "math calc",
+	"draw picture image art", "song player sound audio", "game play fun", "math calc",
 	"date events agenda clock", "tmp install apps store", "preferences options config",
 	"background theme colours colors", "wifi internet connect", "fastfetch neofetch about ram disk",
 	"commands keys", "password screen"};
@@ -105,15 +105,16 @@ U0 NlRun(I64 id)
 		case 2:		NyaLaunch("NyaNotes");			break;
 		case 3:		NyaLaunch("NyaPaint");			break;
 		case 4:		NyaLaunch("NyaMusic");			break;
-		case 5:		NyaLaunch("NyaCalc");			break;
-		case 6:		NyaLaunch("NyaCalendar");		break;
-		case 7:		NyaLaunch("NyaPackages");		break;
-		case 8:		NyaLaunch("NyaSettings");		break;
-		case 9:		NyaLaunch("NyaSettings(0)");	break;
-		case 10:	NyaLaunch("NyaNetApp");			break;
-		case 11:	User("NyaFetch;\n");			break;
-		case 12:	User("NyaHelp;\n");				break;
-		case 13:	NyaLaunch("NyaLock");			break;
+		case 5:		NyaLaunch("NyaSnake");			break;
+		case 6:		NyaLaunch("NyaCalc");			break;
+		case 7:		NyaLaunch("NyaCalendar");		break;
+		case 8:		NyaLaunch("NyaPackages");		break;
+		case 9:		NyaLaunch("NyaSettings");		break;
+		case 10:	NyaLaunch("NyaSettings(0)");	break;
+		case 11:	NyaLaunch("NyaNetApp");			break;
+		case 12:	User("NyaFetch;\n");			break;
+		case 13:	User("NyaHelp;\n");				break;
+		case 14:	NyaLaunch("NyaLock");			break;
 	}
 }
 

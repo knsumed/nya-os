@@ -7,17 +7,17 @@
 
 extern U0 NyaSuperKey(); //In NyaLauncher.ZC, loaded after this file
 
-#define NYA_CMDS_NUM	41
+#define NYA_CMDS_NUM	43
 
 U8 *nya_cmds[NYA_CMDS_NUM] = {
 	"help", "list", "ls", "cd", "open", "edit", "nano", "copy", "cp", "move", "mv",
 	"delete", "rm", "mkdir", "notes", "calc", "calendar", "cal", "tmp", "wallpaper",
-	"clear", "date", "lock", "password", "install", "reboot", "exit", "about", "sudo", "web", "back", "font", "network", "wifi", "fastfetch", "neofetch", "paint", "music", "settings", "apps", "launcher"};
+	"clear", "date", "lock", "password", "install", "reboot", "exit", "about", "sudo", "web", "back", "font", "network", "wifi", "fastfetch", "neofetch", "paint", "music", "settings", "apps", "launcher", "snake", "game"};
 
-U8 *nya_help_names[26] = {
+U8 *nya_help_names[27] = {
 	"help", "list", "cd", "open", "edit", "copy", "move", "delete", "mkdir",
-	"notes", "calc", "calendar", "tmp", "wallpaper", "clear", "date", "lock", "password", "web", "font", "network", "fastfetch", "paint", "music", "settings", "apps"};
-U8 *nya_help_text[26] = {
+	"notes", "calc", "calendar", "tmp", "wallpaper", "clear", "date", "lock", "password", "web", "font", "network", "fastfetch", "paint", "music", "settings", "apps", "snake"};
+U8 *nya_help_text[27] = {
 	"help [command]       show help. Example: help tmp",
 	"list [folder]        show files (also: ls). Example: list Notes",
 	"cd <folder>          go into a folder. cd .. goes back. Example: cd Notes",
@@ -43,7 +43,8 @@ U8 *nya_help_text[26] = {
 	"paint [file]         Nya Paint, draw pictures. Example: paint ~/Pictures/Drawing1.GR",
 	"music                Nya Music player (PC speaker). Your songs: ~/Music/*.TXT",
 	"settings             wallpaper, letters, sound, network, password, system",
-	"apps                 all apps with search (also: the Super key or the NYA button)"};
+	"apps                 all apps with search (also: the Super key or the NYA button)",
+	"snake                the snake game (also: game). Arrows to move, Space to pause"};
 
 U8 *NyaLower(U8 *st)
 {//Lower case copy, MAlloced.
@@ -112,7 +113,7 @@ U0 NyaHelp(U8 *cmd=NULL)
 			NyaTmpCmd;
 			return;
 		}
-		for (i = 0; i < 26; i++)
+		for (i = 0; i < 27; i++)
 			if (!StrICompare(cmd, nya_help_names[i]))
 			{
 				"$$BLUE$$%s$$FG$$\n", nya_help_text[i];
@@ -122,7 +123,7 @@ U0 NyaHelp(U8 *cmd=NULL)
 		return;
 	}
 	"\n$$BLUE$$$$UL,1$$Nya OS commands$$UL,0$$$$FG$$   (type help <command> for an example)\n\n";
-	for (i = 0; i < 26; i++)
+	for (i = 0; i < 27; i++)
 		"  %s\n", nya_help_text[i];
 	"\n$$BLUE$$Keys$$FG$$\n"
 	"  Super (Windows key)    all apps, with search\n"
@@ -774,6 +775,8 @@ public U0 NyaCmd(U8 *_line)
 		NyaLaunch("NyaMusic");
 	else if (!StrCompare(c, "settings"))
 		NyaLaunch("NyaSettings");
+	else if (!StrCompare(c, "snake") || !StrCompare(c, "game"))
+		NyaLaunch("NyaSnake");
 	else if (!StrCompare(c, "apps") || !StrCompare(c, "launcher"))
 		NyaSuperKey;
 	else if (!StrCompare(c, "fastfetch") || !StrCompare(c, "neofetch") || !StrCompare(c, "fetch"))
