@@ -5,7 +5,7 @@
 #define NS_PAGES		5
 #define NS_SIDE_W		152
 #define NS_PAGE_H		40
-#define NS_BTNS_MAX		12
+#define NS_BTNS_MAX		16
 
 U8 *ns_pages[NS_PAGES] = {"Appearance", "Sound", "Network", "Security", "System"};
 I64 ns_page = 0, ns_reboot_t = 0;
@@ -122,9 +122,9 @@ U0 NyaSettingsDraw(CTask *task, CDC *dc)
 			NsTitle(dc, l, 16, "Wallpaper and colours");
 			for (i = 0; i < NYA_WALLS_NUM; i++)
 			{
-				x = l + (i % 2) * (bw / 2);
-				y = 40 + (i / 2) * 34;
-				NsBtn(dc, x, y, bw / 2 - 8, 28, NS_B_WALL + i, nya_wall_names[i], i == nya_wall_style);
+				x = l + (i % 3) * (bw / 3);
+				y = 40 + (i / 3) * 34;
+				NsBtn(dc, x, y, bw / 3 - 8, 28, NS_B_WALL + i, nya_wall_names[i], i == nya_wall_style);
 			}
 			NsTitle(dc, l, 160, "Letters");
 			NsBtn(dc, l, 184, bw / 2 - 8, 28, NS_B_FONT_NYA, "Nya (easy to read)", !nya_font_classic);

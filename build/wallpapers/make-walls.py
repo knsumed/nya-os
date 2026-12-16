@@ -11,14 +11,14 @@ Output: src/Apps/Nya/Walls/W<n>.NYW  (and build/wallpapers/preview-<n>.png)
 File format, little endian:
   "NYW1", U16 width, U16 height, 16 x U32 palette (0x00RRGGBB),
   then run-length bytes: (run_length - 1) << 4 | colour, run_length 1..16.
-Usage: make-walls.py [repo_root]
+Usage: make-walls.py [repo_root]   (ONLY=6,8 to remake some of them)
 """
 import os
 import struct
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "..")
 SRC = os.path.join(ROOT, "art", "wallpapers")
@@ -42,6 +42,9 @@ WALLS = [
     ("elephant-cyan.png", 0x101818, 0x2E6E73, 0x9FEDED),
     ("sword-rose.png",    0x1C1012, 0x8E3B46, 0xF2B5B5),
     ("elephant-rose.png", 0x1C1012, 0x7D3C4A, 0xEDB8B8),
+    ("sakura-tree.png",   0x1E0E12, 0x5B4E9E, 0xF4B8C0),
+    ("purple-wave.png",   0x1A0828, 0x5E10A0, 0xF2C744),
+    ("sakura-branch.png", 0x2A2424, 0xA03A58, 0xF6C6D3, "clean"),
 ]
 
 
@@ -68,7 +71,9 @@ def contrast_white(c):
     return 1.05 / (lum(c) + 0.05)
 
 
-def cover(im):
+def cover(im, clean=False):
+    if clean:  # Fine dot pattern on the background: a median filter removes it
+        im = im.convert("RGB").filter(ImageFilter.MedianFilter(5))
     if im.mode in ("RGBA", "LA", "P"):
         im = im.convert("RGBA")
         bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
@@ -179,8 +184,12 @@ def rle(idx):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for n, (fn, black, accent, light) in enumerate(WALLS):
-        img = cover(Image.open(os.path.join(SRC, fn)))
+    only = [int(a) for a in os.environ.get("ONLY", "").split(",") if a]
+    for n, w in enumerate(WALLS):
+        fn, black, accent, light = w[:4]
+        if only and n not in only:
+            continue
+        img = cover(Image.open(os.path.join(SRC, fn)), "clean" in w[4:])
         pal = theme(img, black, accent, light)
         idx = dither_fast(img, pal)
         pal_i = [int(p[0]) << 16 | int(p[1]) << 8 | int(p[2]) for p in np.round(pal)]

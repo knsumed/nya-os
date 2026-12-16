@@ -5,7 +5,7 @@
 
 #define NYA_BAR_H		32
 #define NYA_TOP_ROW		5	//First text row of a window (its border is just under the bar)
-#define NYA_WALLS_NUM	6
+#define NYA_WALLS_NUM	9
 #define NYA_BAR_ITEMS	7
 
 #define NYA_BAR_LOCK	(-2)
@@ -18,7 +18,8 @@ CDC *nya_scene = NULL;
 public Bool nya_net_up = FALSE; //Set by the web browser when the network works
 
 U8 *nya_wall_names[NYA_WALLS_NUM] = {
-	"Sword (cyan)", "Great Wave", "Neko", "Elephant (cyan)", "Sword (rose)", "Elephant (rose)"
+	"Sword (cyan)", "Great Wave", "Neko", "Elephant (cyan)", "Sword (rose)", "Elephant (rose)",
+	"Sakura tree", "Purple wave", "Sakura branch"
 };
 U8 *nya_bar_items[NYA_BAR_ITEMS] = {
 	"Terminal", "Web", "Notes", "Paint", "Music", "Settings", "Help"
@@ -131,7 +132,8 @@ public U0 NyaWallSet(I64 style)
 
 public U0 NyaWallPick()
 {//Pick a wallpaper from a list.
-	I64 i = PopUpPickList("Sword (cyan)\0Great Wave\0Neko\0Elephant (cyan)\0Sword (rose)\0Elephant (rose)\0");
+	I64 i = PopUpPickList("Sword (cyan)\0Great Wave\0Neko\0Elephant (cyan)\0Sword (rose)\0Elephant (rose)\0"
+						   "Sakura tree\0Purple wave\0Sakura branch\0");
 
 	if (0 <= i < NYA_WALLS_NUM)
 	{

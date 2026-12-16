@@ -114,6 +114,15 @@ shot 08-wallpaper-elephant-rose
 type_text "wallpaper wave"
 sleep 3
 shot 09-wallpaper-wave
+type_text "wallpaper sakura tree"
+sleep 3
+shot 09e-wallpaper-sakura-tree
+type_text "wallpaper purple"
+sleep 3
+shot 09f-wallpaper-purple
+type_text "wallpaper sakura"
+sleep 3
+shot 09g-wallpaper-sakura-branch
 type_text "wallpaper sword"
 sleep 3
 
