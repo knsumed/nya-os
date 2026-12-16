@@ -76,6 +76,27 @@ sleep 2
 type_text "fastfetch"
 sleep 8
 shot 04c-fastfetch
+mon "sendkey meta_l"; sleep 6
+shot 04d-launcher-super
+mon "sendkey p"; mon "sendkey a"
+sleep 2
+shot 04e-launcher-search
+mon "sendkey esc"; sleep 3
+type_text "paint"
+sleep 8
+shot 04f-paint
+mon "sendkey esc"; sleep 3
+type_text "music"
+sleep 8
+mon "sendkey spc"; sleep 3
+shot 04g-music
+mon "sendkey esc"; sleep 3
+type_text "settings"
+sleep 8
+shot 04h-settings
+mon "sendkey down"; mon "sendkey down"; mon "sendkey down"; mon "sendkey down"; sleep 2
+shot 04i-settings-system
+mon "sendkey esc"; sleep 3
 type_text "cal"
 sleep 4
 shot 05-calendar

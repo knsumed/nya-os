@@ -1,0 +1,280 @@
+//Nya Settings: wallpaper, letters, sound, network, password and system.
+
+#help_index "Nya/Settings"
+
+#define NS_PAGES		5
+#define NS_SIDE_W		152
+#define NS_PAGE_H		40
+#define NS_BTNS_MAX		12
+
+U8 *ns_pages[NS_PAGES] = {"Appearance", "Sound", "Network", "Security", "System"};
+I64 ns_page = 0, ns_reboot_t = 0;
+Bool ns_has_pass = FALSE; //Read in the app task, not while drawing
+
+U0 NsRefresh()
+{
+	U8 *pass = NyaPassGet;
+
+	ns_has_pass = pass != NULL;
+	Free(pass);
+}
+
+class CNsBtn
+{
+	I64 x, y, w, h, id;
+};
+CNsBtn ns_btns[NS_BTNS_MAX];
+I64 ns_btns_num = 0;
+
+//Button ids
+#define NS_B_WALL		0	//0..5: wallpapers
+#define NS_B_FONT_NYA	10
+#define NS_B_FONT_OLD	11
+#define NS_B_SOUND		12
+#define NS_B_TEST		13
+#define NS_B_NET		14
+#define NS_B_PASS		15
+#define NS_B_LOCK		16
+#define NS_B_FETCH		17
+#define NS_B_INSTALL	18
+#define NS_B_REBOOT		19
+
+U0 NsBtn(CDC *dc, I64 x, I64 y, I64 w, I64 h, I64 id, U8 *label, Bool on=FALSE)
+{//Draw a button and remember where it is for clicks.
+	if (on)
+		NyaBtnDraw(dc, x, y, w, h, label, BLUE, WHITE);
+	else
+		NyaBtnDraw(dc, x, y, w, h, label, WHITE, BLUE);
+	if (ns_btns_num < NS_BTNS_MAX)
+	{
+		ns_btns[ns_btns_num].x	= x;
+		ns_btns[ns_btns_num].y	= y;
+		ns_btns[ns_btns_num].w	= w;
+		ns_btns[ns_btns_num].h	= h;
+		ns_btns[ns_btns_num].id = id;
+		ns_btns_num++;
+	}
+}
+
+U0 NsTitle(CDC *dc, I64 x, I64 y, U8 *st)
+{
+	dc->color = BLUE;
+	GrPrint(dc, x, y, "%s", st);
+	GrPrint(dc, x + 1, y, "%s", st);
+	GrLine(dc, x, y + 11, x + StrLen(st) * FONT_WIDTH, y + 11);
+}
+
+U0 NsBar(CDC *dc, I64 x, I64 y, I64 w, I64 used, I64 total)
+{//Usage bar.
+	NyaBox(dc, x, y, w, 12, WHITE, BLUE);
+	if (total > 0)
+	{
+		dc->color = BLUE;
+		GrRect(dc, x + 1, y + 1, (w - 2) * used / total, 10);
+	}
+}
+
+U0 NsRam(I64 *_used, I64 *_total)
+{
+	I64 used = sys_code_bp->used_u8s, total = sys_code_bp->alloced_u8s;
+
+	if (sys_data_bp)
+	{
+		used  += sys_data_bp->used_u8s;
+		total += sys_data_bp->alloced_u8s;
+	}
+	*_used = used;
+	*_total = total;
+}
+
+U0 NyaSettingsDraw(CTask *task, CDC *dc)
+{
+	I64 w = task->pix_width, h = task->pix_height, i, x, y, l = NS_SIDE_W + 24, bw, used, total, up;
+
+	ns_btns_num = 0;
+	dc->color = LTGRAY;
+	GrRect(dc, 0, 0, w, h);
+
+	//Side list
+	dc->color = WHITE;
+	GrRect(dc, 0, 0, NS_SIDE_W, h);
+	dc->color = BLUE;
+	GrLine(dc, NS_SIDE_W, 0, NS_SIDE_W, h);
+	for (i = 0; i < NS_PAGES; i++)
+	{
+		y = 12 + i * NS_PAGE_H;
+		if (i == ns_page)
+		{
+			NyaBox(dc, 8, y, NS_SIDE_W - 16, NS_PAGE_H - 6, BLUE, BLUE);
+			dc->color = WHITE;
+		}
+		else
+			dc->color = BLACK;
+		GrPrint(dc, 20, y + (NS_PAGE_H - 6 - FONT_HEIGHT) / 2, "%s", ns_pages[i]);
+	}
+	dc->color = DKGRAY;
+	GrPrint(dc, 12, h - 16, "Esc: close");
+
+	bw = w - l - 16;
+	switch (ns_page)
+	{
+		case 0: //Appearance
+			NsTitle(dc, l, 16, "Wallpaper and colours");
+			for (i = 0; i < NYA_WALLS_NUM; i++)
+			{
+				x = l + (i % 2) * (bw / 2);
+				y = 40 + (i / 2) * 34;
+				NsBtn(dc, x, y, bw / 2 - 8, 28, NS_B_WALL + i, nya_wall_names[i], i == nya_wall_style);
+			}
+			NsTitle(dc, l, 160, "Letters");
+			NsBtn(dc, l, 184, bw / 2 - 8, 28, NS_B_FONT_NYA, "Nya (easy to read)", !nya_font_classic);
+			NsBtn(dc, l + bw / 2, 184, bw / 2 - 8, 28, NS_B_FONT_OLD, "Classic (thin)", nya_font_classic);
+			break;
+
+		case 1: //Sound
+			NsTitle(dc, l, 16, "Sound");
+			if (IsMute)
+				NsBtn(dc, l, 40, 160, 28, NS_B_SOUND, "Sound: OFF");
+			else
+				NsBtn(dc, l, 40, 160, 28, NS_B_SOUND, "Sound: ON", TRUE);
+			NsBtn(dc, l + 176, 40, 160, 28, NS_B_TEST, "Test sound");
+			dc->color = BLACK;
+			GrPrint(dc, l, 88,  "Sound comes from the PC speaker (beeper).");
+			GrPrint(dc, l, 100, "Music: open the Nya Music app.");
+			GrPrint(dc, l, 112, "Some computers and virtual machines have no beeper.");
+			break;
+
+		case 2: //Network
+			NsTitle(dc, l, 16, "Network");
+			NyaWifiIcon(dc, l + 20, 66, 4, BLUE, 3);
+			dc->color = BLACK;
+			if (nya_net_up)
+				GrPrint(dc, l + 52, 48, "Connected to the internet.");
+			else
+				GrPrint(dc, l + 52, 48, "Not connected.");
+			NsBtn(dc, l, 88, 220, 28, NS_B_NET, "Open the Network app");
+			break;
+
+		case 3: //Security
+			NsTitle(dc, l, 16, "Password and lock");
+			dc->color = BLACK;
+			if (ns_has_pass)
+				GrPrint(dc, l, 40, "A password is set: it is asked at start and to unlock.");
+			else
+				GrPrint(dc, l, 40, "No password yet.");
+			NsBtn(dc, l, 64, 220, 28, NS_B_PASS, "Set or change password");
+			NsBtn(dc, l, 100, 220, 28, NS_B_LOCK, "Lock the screen now");
+			break;
+
+		case 4: //System
+			NsTitle(dc, l, 16, "System");
+			dc->color = BLACK;
+			GrPrint(dc, l, 40, "Nya OS %s, built on ZealOS (TempleOS family)", NYA_VERSION);
+			GrPrint(dc, l, 54, "Screen %dx%d, %d CPU core(s)", GR_WIDTH, GR_HEIGHT, mp_count);
+			up = counts.jiffies / JIFFY_FREQ;
+			GrPrint(dc, l, 68, "Running for %d h %d min", up / 3600, up / 60 % 60);
+			NsRam(&used, &total);
+			GrPrint(dc, l, 88, "Memory: %d MiB used of %d MiB", used >> 20, total >> 20);
+			NsBar(dc, l, 100, bw, used, total);
+			NsBtn(dc, l, 128, 200, 28, NS_B_FETCH, "Show system info");
+			if (sys_boot_src.u16[0] == BOOT_SRC_DVD)
+				NsBtn(dc, l + 212, 128, 200, 28, NS_B_INSTALL, "Install Nya OS");
+			if (ns_reboot_t && counts.jiffies - ns_reboot_t < 4000)
+				NsBtn(dc, l, 164, 200, 28, NS_B_REBOOT, "Click again to restart", TRUE);
+			else
+				NsBtn(dc, l, 164, 200, 28, NS_B_REBOOT, "Restart");
+			break;
+	}
+}
+
+U0 NsFontPick(Bool classic)
+{
+	NyaFontSet(classic);
+	if (DriveIsWritable('~'))
+	{
+		if (classic)
+			FileWrite("~/Font.TXT", "classic", 7);
+		else
+			FileWrite("~/Font.TXT", "nya", 3);
+	}
+}
+
+U0 NsTestSound()
+{
+	Sound(52);	Sleep(150);
+	Sound(56);	Sleep(150);
+	Sound(59);	Sleep(150);
+	Sound(64);	Sleep(300);
+	Sound;
+}
+
+U0 NsClick(I64 id)
+{
+	if (NS_B_WALL <= id < NS_B_WALL + NYA_WALLS_NUM)
+		NyaWallSet(id - NS_B_WALL);
+	else
+	{
+		switch (id)
+		{
+		case NS_B_FONT_NYA:	NsFontPick(FALSE);					break;
+		case NS_B_FONT_OLD:	NsFontPick(TRUE);					break;
+		case NS_B_SOUND:	Mute(!IsMute);						break;
+		case NS_B_TEST:		NsTestSound;						break;
+		case NS_B_NET:		NyaLaunch("NyaNetApp");				break;
+		case NS_B_PASS:		User("NyaPassword;\n");				break;
+		case NS_B_LOCK:		NyaLaunch("NyaLock");				break;
+		case NS_B_FETCH:	User("NyaFetch;\n");				break;
+		case NS_B_INSTALL:	User("RunFile(\"::/Misc/OSInstall\",, TRUE);\n");	break;
+		case NS_B_REBOOT:
+			if (ns_reboot_t && counts.jiffies - ns_reboot_t < 4000)
+				Reboot;
+			ns_reboot_t = counts.jiffies;
+			break;
+		}
+	}
+}
+
+public U0 NyaSettings(I64 page=0)
+{//Settings window. Example: NyaSettings(1); opens the Sound page.
+	I64 code, a1, a2, i;
+	CBGR24 pal[COLORS_NUM];
+
+	ns_page = ClampI64(page, 0, NS_PAGES - 1);
+	ns_reboot_t = 0;
+	ns_btns_num = 0;
+	NsRefresh;
+	NyaAppStart("Settings", 84, 34, &NyaSettingsDraw);
+	while (TRUE)
+	{
+		code = MessageGet(&a1, &a2, 1 << MESSAGE_KEY_DOWN | 1 << MESSAGE_MS_L_DOWN);
+		NsRefresh;
+		if (code == MESSAGE_KEY_DOWN)
+		{
+			if (a1 == CH_ESC || a1 == CH_SHIFT_ESC)
+				break;
+			if (a2.u8[0] == SC_CURSOR_UP)
+				ns_page = (ns_page + NS_PAGES - 1) % NS_PAGES;
+			else if (a2.u8[0] == SC_CURSOR_DOWN || a1 == '\t')
+				ns_page = (ns_page + 1) % NS_PAGES;
+		}
+		else
+		{
+			if (a1 < NS_SIDE_W)
+			{
+				i = (a2 - 12) / NS_PAGE_H;
+				if (a2 >= 12 && i < NS_PAGES)
+					ns_page = i;
+			}
+			else
+				for (i = 0; i < ns_btns_num; i++)
+					if (NyaIn(a1, a2, ns_btns[i].x, ns_btns[i].y, ns_btns[i].w, ns_btns[i].h))
+					{
+						NsClick(ns_btns[i].id);
+						break;
+					}
+		}
+	}
+	GrPaletteGet(pal); //Keep the theme of a new wallpaper: SettingsPop would undo it
+	NyaAppEnd;
+	GrPaletteSet(pal);
+}

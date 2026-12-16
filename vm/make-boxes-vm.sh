@@ -5,6 +5,7 @@
 # Nya OS needs its disk and CD on SATA (AHCI), so we define the VM ourselves
 # instead of letting Boxes pick virtio, which Nya OS cannot use.
 # The network card is an AMD PCnet, which the Nya OS web browser can use.
+# The PC speaker (beeper) is on, for the Nya Music player.
 set -e
 [ -f "$1" ] || { echo "Give the ISO file: $0 Nya-OS.iso"; exit 1; }
 ISO="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
@@ -56,6 +57,7 @@ cat > "$XML" <<XEOF
     </interface>
     <input type='keyboard' bus='ps2'/>
     <input type='mouse' bus='ps2'/>
+    <sound model='pcspk'/>
     <graphics type='spice' autoport='yes'/>
     <video><model type='vga' vram='16384'/></video>
   </devices>

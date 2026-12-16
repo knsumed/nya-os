@@ -481,6 +481,24 @@ CDoc *WinCursorPosSet(CTask *task, I64 mouse_x, I64 mouse_y, Bool set_cursor = T
 	return res;
 }
 
+public U0 (*fp_super_key)() = NULL; //Nya OS: set to the app launcher
+I64 win_super_count = -1;
+
+U0 WinSuperKey()
+{//Super (Windows key) pressed and released alone calls fp_super_key.
+	if (Bt(kbd.down_bitmap, SC_GUI))
+	{
+		if (win_super_count < 0)
+			win_super_count = kbd.count;
+	}
+	else if (win_super_count >= 0)
+	{
+		if (kbd.count == win_super_count + 1 && fp_super_key)
+			(*fp_super_key)();
+		win_super_count = -1;
+	}
+}
+
 Bool WinKeyNavMenu()
 {
 	I64			 i, old_key_count;
@@ -598,6 +616,7 @@ wmt_start:
 			if (Bt(&sys_run_level, RLf_SYSTEM_SERVER))
 				TaskKillDying;
 			WinMgrSleep;
+			WinSuperKey;
 
 			task = Fs->last_task;
 			while (TRUE)
@@ -647,8 +666,7 @@ wmt_start:
 			sys_cur_submenu_entry = NULL;
 			if (TaskValidate(sys_focus_task) && !Bt(&sys_focus_task->win_inhibit, WIf_FOCUS_TASK_MENU))
 			{
-				if (WinKeyNavMenu)
-					goto wmt_start;
+				//Nya OS: Super opens the app launcher, so it no longer drives menus.
 				if (task == Fs && 0 <= mouse.pos.y < 0 && mouse_hard.installed) //Nya OS: the top bar uses this row, menus use the GUI key
 				{
 					winmgr.show_menu = TRUE;

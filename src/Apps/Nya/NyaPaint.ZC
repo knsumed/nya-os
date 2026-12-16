@@ -1,0 +1,579 @@
+//Nya Paint: a simple drawing app.
+//Tools on the left, colours at the bottom, the picture in the middle.
+//Pictures are saved as .GR files in ~/Pictures (B:/Pictures in live mode).
+
+#help_index "Nya/Paint"
+
+#define NP_TOOLS		11
+#define NP_T_PENCIL		0
+#define NP_T_BRUSH		1
+#define NP_T_LINE		2
+#define NP_T_RECT		3
+#define NP_T_BOX		4
+#define NP_T_CIRCLE		5
+#define NP_T_DISC		6
+#define NP_T_FILL		7
+#define NP_T_SPRAY		8
+#define NP_T_ERASER		9
+#define NP_T_PICK		10
+
+#define NP_BTN_UNDO		(NP_TOOLS + 3)
+#define NP_BTN_CLEAR	(NP_TOOLS + 4)
+#define NP_BTN_SAVE		(NP_TOOLS + 5)
+#define NP_BTN_OPEN		(NP_TOOLS + 6)
+#define NP_BTNS			(NP_TOOLS + 7)
+
+#define NP_LEFT_W		88	//Tool column
+#define NP_BOTTOM_H		40	//Colour row
+#define NP_BTN_H		24
+#define NP_FILES_MAX	12
+
+U8 *np_btn_names[NP_BTNS] = {
+	"Pencil", "Brush", "Line", "Rect", "Box", "Circle", "Disc", "Fill", "Spray", "Eraser", "Picker",
+	"Small", "Medium", "Big", "Undo", "Clear", "Save", "Open"};
+I64 np_sizes[3] = {3, 7, 15};
+
+CDC	*np_canvas = NULL;
+U8	*np_undo = NULL;
+I64	 np_tool = NP_T_BRUSH, np_color = BLACK, np_size = 1,
+	 np_x0, np_y0, np_x1, np_y1, np_status_t = 0;
+Bool np_down = FALSE, np_files_open = FALSE;
+U8	 np_status[64], np_dir[32];
+U8	*np_files[NP_FILES_MAX];
+I64	 np_files_num = 0;
+
+I64 NpCanvasX()	{return NP_LEFT_W;}
+I64 NpCanvasY()	{return 8;}
+
+I64 NpBtnY(I64 i)
+{//Pixel y of tool column button i.
+	if (i < NP_TOOLS)
+		return 8 + i * (NP_BTN_H + 2);
+	if (i < NP_TOOLS + 3)
+		return 16 + i * (NP_BTN_H + 2);
+	return 24 + i * (NP_BTN_H + 2);
+}
+
+I64 NpBtnHit(I64 x, I64 y)
+{
+	I64 i;
+
+	for (i = 0; i < NP_BTNS; i++)
+		if (NyaIn(x, y, 8, NpBtnY(i), NP_LEFT_W - 16, NP_BTN_H))
+			return i;
+	return -1;
+}
+
+I64 NpColorHit(CTask *task, I64 x, I64 y)
+{//Which colour swatch is at x,y? -1=none
+	I64 i, y0 = task->pix_height - NP_BOTTOM_H + 8;
+
+	for (i = 0; i < COLORS_NUM; i++)
+		if (NyaIn(x, y, NP_LEFT_W + i * 30, y0, 26, 24))
+			return i;
+	return -1;
+}
+
+U0 NpStatus(U8 *st)
+{
+	StrNCopy(np_status, st, 62);
+	np_status_t = counts.jiffies;
+}
+
+U0 NpUndoSave()
+{
+	MemCopy(np_undo, np_canvas->body, np_canvas->width_internal * np_canvas->height);
+}
+
+U0 NpUndo()
+{
+	U8 *tmp = MAlloc(np_canvas->width_internal * np_canvas->height);
+
+	MemCopy(tmp, np_canvas->body, np_canvas->width_internal * np_canvas->height);
+	MemCopy(np_canvas->body, np_undo, np_canvas->width_internal * np_canvas->height);
+	MemCopy(np_undo, tmp, np_canvas->width_internal * np_canvas->height);
+	Free(tmp);
+}
+
+U0 NpClear()
+{
+	np_canvas->color = WHITE;
+	GrRect(np_canvas, 0, 0, np_canvas->width, np_canvas->height);
+}
+
+U0 NpDot(CDC *dc, I64 x, I64 y, I64 size)
+{
+	if (size <= 1)
+		GrPlot(dc, x, y);
+	else
+		GrFillCircle(dc, x, y, 0, size);
+}
+
+U0 NpStroke(CDC *dc, I64 x0, I64 y0, I64 x1, I64 y1, I64 size)
+{//Thick line made of dots.
+	I64 i, steps = MaxI64(AbsI64(x1 - x0), AbsI64(y1 - y0));
+
+	if (size <= 1)
+	{
+		GrLine(dc, x0, y0, x1, y1);
+		return;
+	}
+	if (!steps)
+		steps = 1;
+	for (i = 0; i <= steps; i++)
+		NpDot(dc, x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps, size);
+}
+
+U0 NpShape(CDC *dc, I64 tool, I64 x0, I64 y0, I64 x1, I64 y1, I64 size)
+{//Line, rectangle or circle from (x0,y0) to (x1,y1).
+	I64 l = MinI64(x0, x1), t = MinI64(y0, y1), r = MaxI64(x0, x1), b = MaxI64(y0, y1), rad;
+
+	rad = Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+	switch (tool)
+	{
+		case NP_T_LINE:
+			NpStroke(dc, x0, y0, x1, y1, size);
+			break;
+
+		case NP_T_RECT:
+			NpStroke(dc, l, t, r, t, size);
+			NpStroke(dc, r, t, r, b, size);
+			NpStroke(dc, r, b, l, b, size);
+			NpStroke(dc, l, b, l, t, size);
+			break;
+
+		case NP_T_BOX:
+			GrRect(dc, l, t, r - l + 1, b - t + 1);
+			break;
+
+		case NP_T_CIRCLE:
+			GrCircle(dc, x0, y0, rad);
+			if (size > 1)
+			{
+				GrCircle(dc, x0, y0, rad + 1);
+				GrCircle(dc, x0, y0, MaxI64(rad - 1, 0));
+			}
+			break;
+
+		case NP_T_DISC:
+			GrFillCircle(dc, x0, y0, 0, rad * 2 + 1);
+			break;
+	}
+}
+
+I64 NpBrushSize()
+{
+	if (np_tool == NP_T_PENCIL)
+		return 1;
+	if (np_tool == NP_T_ERASER)
+		return np_sizes[np_size] * 2;
+	if (np_tool == NP_T_LINE || np_tool == NP_T_RECT || np_tool == NP_T_CIRCLE)
+	{
+		if (np_size == 0)
+			return 1;
+		return np_sizes[np_size - 1];
+	}
+	return np_sizes[np_size];
+}
+
+U0 NpSpray(I64 x, I64 y)
+{
+	I64 i, r = np_sizes[np_size] * 2, dx, dy;
+
+	np_canvas->color = np_color;
+	for (i = 0; i < r * 2; i++)
+	{
+		dx = RandI16 % r;
+		dy = RandI16 % r;
+		if (dx * dx + dy * dy <= r * r)
+			GrPlot(np_canvas, x + dx, y + dy);
+	}
+}
+
+//---------------- Files ----------------
+
+U0 NpDirSet()
+{
+	if (DriveIsWritable('~'))
+		StrCopy(np_dir, "~/Pictures");
+	else
+		StrCopy(np_dir, "B:/Pictures");
+	if (!IsDir(np_dir))
+		DirMake(np_dir);
+}
+
+U0 NpSave()
+{
+	U8  path[64];
+	I64 i;
+
+	try
+	{
+		NpDirSet;
+		for (i = 1; i < 1000; i++)
+		{
+			StrPrint(path, "%s/Drawing%d.GR", np_dir, i);
+			if (!FileFind(path))
+				break;
+		}
+		GRWrite(path, np_canvas);
+		StrPrint(path, "Saved %s/Drawing%d.GR", np_dir, i);
+		NpStatus(path);
+	}
+	catch
+	{
+		Fs->catch_except = TRUE;
+		NpStatus("Could not save the picture.");
+	}
+}
+
+U0 NpFilesFree()
+{
+	I64 i;
+
+	for (i = 0; i < np_files_num; i++)
+		Free(np_files[i]);
+	np_files_num = 0;
+}
+
+U0 NpFilesList()
+{
+	CDirEntry	*tmpde, *tmpde1;
+	U8			 mask[48];
+
+	NpFilesFree;
+	NpDirSet;
+	StrPrint(mask, "%s/*.GR", np_dir);
+	tmpde = tmpde1 = FilesFind(mask);
+	while (tmpde && np_files_num < NP_FILES_MAX)
+	{
+		if (!(tmpde->attr & RS_ATTR_DIR))
+			np_files[np_files_num++] = StrNew(tmpde->name);
+		tmpde = tmpde->next;
+	}
+	DirTreeDel(tmpde1);
+	np_files_open = TRUE;
+	if (!np_files_num)
+	{
+		np_files_open = FALSE;
+		NpStatus("No pictures yet. Press Save first.");
+	}
+}
+
+U0 NpLoad(U8 *path)
+{
+	CDC *dc = GRRead(path);
+
+	if (!dc)
+	{
+		NpStatus("Could not open that picture.");
+		return;
+	}
+	NpUndoSave;
+	NpClear;
+	GrBlot(np_canvas, 0, 0, dc);
+	DCDel(dc);
+	NpStatus(path);
+}
+
+I64 NpFileHit(CTask *task, I64 x, I64 y)
+{
+	I64 i, w = 280, l = (task->pix_width - w) / 2, t = 60;
+
+	for (i = 0; i < np_files_num; i++)
+		if (NyaIn(x, y, l + 8, t + 32 + i * 22, w - 16, 20))
+			return i;
+	return -1;
+}
+
+//---------------- Drawing the window ----------------
+
+U0 NpPreview(CDC *dc)
+{//Shape being dragged, on top of the picture.
+	I64 x = NpCanvasX, y = NpCanvasY;
+
+	if (!np_down || !(np_tool == NP_T_LINE || np_tool == NP_T_RECT || np_tool == NP_T_BOX ||
+					 np_tool == NP_T_CIRCLE || np_tool == NP_T_DISC))
+		return;
+	dc->color = np_color;
+	NpShape(dc, np_tool, x + np_x0, y + np_y0, x + np_x1, y + np_y1, NpBrushSize);
+}
+
+U0 NpToolIcon(CDC *dc, I64 i, I64 x, I64 y, I64 fg)
+{//Small 16x16 picture of a tool.
+	dc->color = fg;
+	switch (i)
+	{
+		case NP_T_PENCIL:
+			GrLine(dc, x + 2, y + 13, x + 13, y + 2);
+			GrLine(dc, x + 3, y + 13, x + 13, y + 3);
+			break;
+		case NP_T_BRUSH:
+			GrLine(dc, x + 8, y + 9, x + 14, y + 2);
+			GrFillCircle(dc, x + 5, y + 11, 0, 7);
+			break;
+		case NP_T_LINE:
+			GrLine(dc, x + 1, y + 14, x + 14, y + 1);
+			break;
+		case NP_T_RECT:
+			GrBorder(dc, x + 1, y + 3, x + 14, y + 12);
+			break;
+		case NP_T_BOX:
+			GrRect(dc, x + 1, y + 3, 14, 10);
+			break;
+		case NP_T_CIRCLE:
+			GrCircle(dc, x + 8, y + 8, 6);
+			break;
+		case NP_T_DISC:
+			GrFillCircle(dc, x + 8, y + 8, 0, 13);
+			break;
+		case NP_T_FILL:
+			GrRect(dc, x + 3, y + 5, 9, 9);
+			GrLine(dc, x + 12, y + 5, x + 14, y + 12);
+			break;
+		case NP_T_SPRAY:
+			GrPlot(dc, x + 4, y + 4);  GrPlot(dc, x + 9, y + 3);  GrPlot(dc, x + 12, y + 7);
+			GrPlot(dc, x + 6, y + 8);  GrPlot(dc, x + 3, y + 11); GrPlot(dc, x + 10, y + 11);
+			GrPlot(dc, x + 13, y + 13); GrPlot(dc, x + 7, y + 13);
+			break;
+		case NP_T_ERASER:
+			GrBorder(dc, x + 1, y + 5, x + 14, y + 11);
+			GrRect(dc, x + 1, y + 5, 5, 7);
+			break;
+		case NP_T_PICK:
+			GrLine(dc, x + 2, y + 13, x + 10, y + 5);
+			GrFillCircle(dc, x + 12, y + 3, 0, 5);
+			break;
+	}
+}
+
+U0 NyaPaintDraw(CTask *task, CDC *dc)
+{
+	I64 w = task->pix_width, h = task->pix_height, i, x, y, fill, fg, l, t;
+
+	dc->color = LTGRAY;
+	GrRect(dc, 0, 0, w, h);
+
+	//Tool column
+	for (i = 0; i < NP_BTNS; i++)
+	{
+		y = NpBtnY(i);
+		if (i == np_tool || i == NP_TOOLS + np_size)
+		{
+			fill = BLUE;
+			fg = WHITE;
+		}
+		else
+		{
+			fill = WHITE;
+			fg = BLACK;
+		}
+		NyaBox(dc, 8, y, NP_LEFT_W - 16, NP_BTN_H, fill, BLUE);
+		if (i < NP_TOOLS)
+		{
+			NpToolIcon(dc, i, 12, y + 4, fg);
+			dc->color = fg;
+			GrPrint(dc, 30, y + 8, "%s", np_btn_names[i]);
+		}
+		else
+		{
+			dc->color = fg;
+			GrPrint(dc, 8 + (NP_LEFT_W - 16 - StrLen(np_btn_names[i]) * FONT_WIDTH) / 2, y + 8,
+					"%s", np_btn_names[i]);
+		}
+	}
+
+	//Picture
+	NyaBox(dc, NpCanvasX - 1, NpCanvasY - 1, np_canvas->width + 2, np_canvas->height + 2, WHITE, BLACK);
+	GrBlot(dc, NpCanvasX, NpCanvasY, np_canvas);
+	NpPreview(dc);
+
+	//Colours
+	y = h - NP_BOTTOM_H + 8;
+	for (i = 0; i < COLORS_NUM; i++)
+	{
+		x = NP_LEFT_W + i * 30;
+		if (i == np_color)
+			NyaBox(dc, x - 3, y - 3, 32, 30, BLACK, BLACK);
+		NyaBox(dc, x, y, 26, 24, i, DKGRAY);
+	}
+	x = NP_LEFT_W + COLORS_NUM * 30 + 8;
+	dc->color = BLACK;
+	if (np_status_t && counts.jiffies - np_status_t < 6000)
+		GrPrint(dc, x, y + 8, "%s", np_status);
+	else
+		GrPrint(dc, x, y + 8, "Esc: close  Ctrl+Z: undo");
+
+	//Open list
+	if (np_files_open)
+	{
+		w = 280;
+		l = (task->pix_width - w) / 2;
+		t = 60;
+		NyaBox(dc, l, t, w, 40 + np_files_num * 22, WHITE, BLUE);
+		dc->color = BLUE;
+		GrPrint(dc, l + 8, t + 10, "Open a picture  (Esc: cancel)");
+		for (i = 0; i < np_files_num; i++)
+			NyaBtnDraw(dc, l + 8, t + 32 + i * 22, w - 16, 20, np_files[i], LTGRAY, BLACK);
+	}
+}
+
+//---------------- Mouse and keys ----------------
+
+U0 NpPress(I64 x, I64 y)
+{//Mouse button pressed in the picture at (x,y), picture coordinates.
+	np_x0 = np_x1 = x;
+	np_y0 = np_y1 = y;
+	switch (np_tool)
+	{
+		case NP_T_PICK:
+			np_color = GrPeek(np_canvas, x, y) & 15;
+			np_tool = NP_T_BRUSH;
+			return;
+
+		case NP_T_FILL:
+			NpUndoSave;
+			np_canvas->color = np_color;
+			GrFloodFill(np_canvas, x, y);
+			return;
+	}
+	NpUndoSave;
+	np_down = TRUE;
+	if (np_tool == NP_T_ERASER)
+		np_canvas->color = WHITE;
+	else
+		np_canvas->color = np_color;
+	if (np_tool == NP_T_PENCIL || np_tool == NP_T_BRUSH || np_tool == NP_T_ERASER)
+		NpDot(np_canvas, x, y, NpBrushSize);
+	else if (np_tool == NP_T_SPRAY)
+		NpSpray(x, y);
+}
+
+U0 NpMove(I64 x, I64 y)
+{
+	if (!np_down)
+		return;
+	if (np_tool == NP_T_PENCIL || np_tool == NP_T_BRUSH || np_tool == NP_T_ERASER)
+	{
+		if (np_tool == NP_T_ERASER)
+			np_canvas->color = WHITE;
+		else
+			np_canvas->color = np_color;
+		NpStroke(np_canvas, np_x1, np_y1, x, y, NpBrushSize);
+	}
+	else if (np_tool == NP_T_SPRAY)
+		NpSpray(x, y);
+	np_x1 = x;
+	np_y1 = y;
+}
+
+U0 NpRelease(I64 x, I64 y)
+{
+	if (!np_down)
+		return;
+	NpMove(x, y);
+	np_canvas->color = np_color;
+	NpShape(np_canvas, np_tool, np_x0, np_y0, x, y, NpBrushSize);
+	np_down = FALSE;
+}
+
+U0 NpButton(I64 i)
+{
+	if (i < NP_TOOLS)
+		np_tool = i;
+	else if (i < NP_TOOLS + 3)
+		np_size = i - NP_TOOLS;
+	else if (i == NP_BTN_UNDO)
+		NpUndo;
+	else if (i == NP_BTN_CLEAR)
+	{
+		NpUndoSave;
+		NpClear;
+		NpStatus("Cleared. Undo brings it back.");
+	}
+	else if (i == NP_BTN_SAVE)
+		NpSave;
+	else if (i == NP_BTN_OPEN)
+		NpFilesList;
+}
+
+public U0 NyaPaint(U8 *file=NULL)
+{//Paint window. Example: NyaPaint; or NyaPaint("~/Pictures/Drawing1.GR");
+	I64 code, a1, a2, i, cw, ch;
+	U8	path[64];
+
+	NyaAppStart("Nya Paint", 100, 70, &NyaPaintDraw);
+	Fs->draw_it = NULL;
+	Refresh;
+	cw = (Fs->pix_width - NP_LEFT_W - 8) & ~7;
+	ch = Fs->pix_height - NP_BOTTOM_H - 12;
+	np_canvas = DCNew(MaxI64(cw, 64), MaxI64(ch, 64));
+	np_canvas->flags |= DCF_NO_TRANSPARENTS;
+	np_undo = MAlloc(np_canvas->width_internal * np_canvas->height);
+	NpClear;
+	NpUndoSave;
+	np_down = FALSE;
+	np_files_open = FALSE;
+	np_status_t = 0;
+	if (file && *file)
+		NpLoad(file);
+	Fs->draw_it = &NyaPaintDraw;
+	while (TRUE)
+	{
+		code = MessageGet(&a1, &a2, 1 << MESSAGE_KEY_DOWN | 1 << MESSAGE_MS_L_DOWN |
+							1 << MESSAGE_MS_L_UP | 1 << MESSAGE_MS_MOVE);
+		if (code == MESSAGE_KEY_DOWN)
+		{
+			if (a1 == CH_ESC || a1 == CH_SHIFT_ESC)
+			{
+				if (np_files_open)
+					np_files_open = FALSE;
+				else
+					break;
+			}
+			else if (a1 == CH_CTRLZ)
+				NpUndo;
+			else if (a1 == CH_CTRLS)
+				NpSave;
+			else if (a1 == CH_CTRLO)
+				NpFilesList;
+		}
+		else if (np_files_open)
+		{
+			if (code == MESSAGE_MS_L_DOWN)
+			{
+				if ((i = NpFileHit(Fs, a1, a2)) >= 0)
+				{
+					StrPrint(path, "%s/%s", np_dir, np_files[i]);
+					NpLoad(path);
+				}
+				np_files_open = FALSE;
+			}
+		}
+		else if (code == MESSAGE_MS_L_DOWN)
+		{
+			if ((i = NpBtnHit(a1, a2)) >= 0)
+				NpButton(i);
+			else if ((i = NpColorHit(Fs, a1, a2)) >= 0)
+			{
+				np_color = i;
+				if (np_tool == NP_T_ERASER || np_tool == NP_T_PICK)
+					np_tool = NP_T_BRUSH;
+			}
+			else if (NyaIn(a1, a2, NpCanvasX, NpCanvasY, np_canvas->width, np_canvas->height))
+				NpPress(a1 - NpCanvasX, a2 - NpCanvasY);
+		}
+		else if (code == MESSAGE_MS_MOVE)
+			NpMove(a1 - NpCanvasX, a2 - NpCanvasY);
+		else if (code == MESSAGE_MS_L_UP)
+			NpRelease(a1 - NpCanvasX, a2 - NpCanvasY);
+	}
+	Fs->draw_it = NULL;
+	Refresh;
+	NpFilesFree;
+	DCDel(np_canvas);
+	np_canvas = NULL;
+	Free(np_undo);
+	np_undo = NULL;
+	NyaAppEnd;
+}

@@ -11,7 +11,11 @@
 #include "::/Apps/Nya/NyaNotes"
 #include "::/Apps/Nya/NyaTmp"
 #include "::/Apps/Nya/NyaWeb"
+#include "::/Apps/Nya/NyaPaint"
+#include "::/Apps/Nya/NyaMusic"
 #include "::/Apps/Nya/NyaShell"
+#include "::/Apps/Nya/NyaSettings"
+#include "::/Apps/Nya/NyaLauncher"
 
 U0 NyaStartUp()
 {//Called once at the end of start-up.
@@ -21,6 +25,7 @@ U0 NyaStartUp()
 	NyaFontLoad;
 	NyaDesktopInit;
 	NyaShellInit;
+	fp_super_key = &NyaSuperKey; //Super key opens the app launcher
 	NyaReminderInit;
 	if (sys_boot_src.u16[0] != BOOT_SRC_DVD && FileFind("::/Home/Password.TXT"))
 		NyaLaunch("NyaLock");

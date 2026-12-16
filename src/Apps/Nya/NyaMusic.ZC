@@ -1,0 +1,532 @@
+//Nya Music: a music player for the PC speaker.
+//Built-in songs, plus your own in ~/Music/*.TXT (notes in the ZealOS
+//Play() format, like 4qEEFGGFED).  Space: play/pause.
+
+#help_index "Nya/Music"
+
+#define NM_NOTES_MAX	2048
+#define NM_SONGS_MAX	32
+#define NM_BUILTIN		10
+#define NM_ROW_H		22
+#define NM_LIST_W		232
+
+class CNyaSong
+{
+	U8 *title, *by, *notes;
+	F64 tempo;
+};
+
+CNyaSong nm_songs[NM_SONGS_MAX];
+I64 nm_songs_num = 0;
+
+U8 *nm_builtin[NM_BUILTIN * 4] = {
+	"Ode to Joy", "Beethoven", "2.6",
+	"4qEEFGGFEDCCDEq.EeDhDqEEFGGFEDCCDEq.DeChCqDDECDeEFqECDeEFqEDqCD3hG"
+	"4qEEFGGFEDCCDEq.DeChC",
+
+	"Fur Elise", "Beethoven", "2.4",
+	"5eED#ED#E4B5DC4qAeCEAqBeEG#B5qC4eE5ED#ED#E4B5DC4qAeCEAqBeE5C4BhA"
+	"5eED#ED#E4B5DC4qAeCEAqBeEG#B5qC4eE5ED#ED#E4B5DC4qAeCEAqBeE5C4BhA",
+
+	"Greensleeves", "Traditional", "3.0",
+	"M3/44qA5hCqDq.EeFqEhD4qBq.GeAqB5hC4qAq.AeG#qAhBqG#hEqA5hCqDq.EeFqEhD"
+	"4qBq.GeAqB5q.C4eBqAq.G#eF#qG#h.A",
+
+	"Twinkle Twinkle", "Mozart", "2.5",
+	"4qCCGGAAhGqFFEEDDhCqGGFFEEhDqGGFFEEhDqCCGGAAhGqFFEEDDhC",
+
+	"Frere Jacques", "Traditional", "2.6",
+	"4qCDECCDECEFhGqEFhGeGAGFqECeGAGFqECqC3G4hCqC3G4hC",
+
+	"Jingle Bells", "Pierpont", "3.0",
+	"4qEEhEqEEhEqEGq.CeDwEqFFq.FeFqFEEeEEqEDDEhDhGqEEhEqEEhEqEGq.CeDwE"
+	"qFFq.FeFqFEEeEEqGGFDwC",
+
+	"Amazing Grace", "Traditional", "2.0",
+	"M3/44qDhGeBGhBqAhGqEhDqDhGeBGhBqA5h.DhD4qB5q.D4eBqGhDqEhGeBGhBqAh.G",
+
+	"Childish", "Terry A. Davis", "2.48",
+	"5qEsCDCDqCDeEGsE4B5E4B5eC4B5sD4A5D4A5qEsCDCDqCDeEGsE4B5E4B5eC4B5sD4A5D4A"
+	"4eB5DqF4sGAGAqAAA5etD4AA5sD4B5D4B4eB5DqF4sGAGAqAAA5etD4AA5sD4B5D4B",
+
+	"Night", "Terry A. Davis", "2.0",
+	"5FqDqD4eA5CqEqEqDqDq5FqDqD4eA5CqEqEqDqDq5DqGqFeGFqFqEqE4qBq"
+	"5DqGqFeGFqFqEqE4qBq",
+
+	"Prosper", "Terry A. Davis", "3.5",
+	"5qG4G5D4B5sDCDCqRCG5G4G5D4B5sDCDCqRCG5EeGF4qBB5D4AeGGqR5EeGF4qBB5D4AeGGqR"
+};
+
+I8	 nm_ona[NM_NOTES_MAX];
+F64	 nm_len[NM_NOTES_MAX];
+I64	 nm_n = 0, nm_pos = 0, nm_song = -1, nm_sel = 0, nm_note_t = 0, nm_scroll = 0;
+F64	 nm_tempo = 2.5, nm_total_beats = 0, nm_done_beats = 0;
+I8	 nm_cur_ona = 0;
+Bool nm_playing = FALSE, nm_repeat = FALSE;
+CTask *nm_task = NULL;
+I64	 nm_bars[16];
+
+I64 NmParse(U8 *st)
+{//Read a Play() string into nm_ona[] and nm_len[]. Returns the note count.
+	I64 n = 0, octave = 4, note, oct;
+	F64 len = 1.0;
+
+	nm_total_beats = 0;
+	while (*st && n < NM_NOTES_MAX)
+	{
+		if ('0' <= *st <= '9')
+			octave = *st++ - '0';
+		else if (*st == 'M')
+		{
+			st++;
+			while ('0' <= *st <= '9' || *st == '/')
+				st++;
+		}
+		else if (*st == 'w')
+		{
+			len = 4.0;
+			st++;
+		}
+		else if (*st == 'h')
+		{
+			len = 2.0;
+			st++;
+		}
+		else if (*st == 'q')
+		{
+			len = 1.0;
+			st++;
+		}
+		else if (*st == 'e')
+		{
+			len = 0.5;
+			st++;
+		}
+		else if (*st == 's')
+		{
+			len = 0.25;
+			st++;
+		}
+		else if (*st == 't')
+		{
+			len = 2.0 * len / 3.0;
+			st++;
+		}
+		else if (*st == '.')
+		{
+			len = 1.5 * len;
+			st++;
+		}
+		else if ('A' <= *st <= 'G')
+		{
+			note = music.note_map[*st++ - 'A'];
+			oct = octave;
+			if (*st == 'b')
+			{
+				note--;
+				if (note == 2)
+					oct--;
+				st++;
+			}
+			else if (*st == '#')
+			{
+				note++;
+				if (note == 3)
+					oct++;
+				st++;
+			}
+			nm_ona[n] = Note2Ona(note, oct);
+			nm_len[n++] = len;
+			nm_total_beats += len;
+		}
+		else if (*st == 'R')
+		{
+			st++;
+			nm_ona[n] = 0;
+			nm_len[n++] = len;
+			nm_total_beats += len;
+		}
+		else
+			st++;
+	}
+	return n;
+}
+
+U0 NmTask(I64)
+{//Plays nm_ona[] in the background. Stops the sound when killed.
+	I64 d, i;
+
+	Fs->task_end_cb = &SoundTaskEndCB;
+	while (TRUE)
+	{
+		i = nm_pos;
+		if (nm_playing && i < nm_n)
+		{
+			d = JIFFY_FREQ * nm_len[i] / nm_tempo;
+			nm_cur_ona = nm_ona[i];
+			nm_note_t = counts.jiffies;
+			Sound(nm_cur_ona);
+			Sleep(d * 9 / 10);
+			Sound;
+			Sleep(d - d * 9 / 10);
+			if (nm_pos == i)
+			{
+				nm_done_beats += nm_len[i];
+				nm_pos = i + 1;
+			}
+		}
+		else
+		{
+			nm_cur_ona = 0;
+			Sound;
+			Sleep(20);
+		}
+	}
+}
+
+U0 NmSongsLoad()
+{
+	CDirEntry	*tmpde, *tmpde1;
+	I64			 i;
+	U8			*st, path[64];
+
+	for (i = 0; i < nm_songs_num; i++)
+		if (i >= NM_BUILTIN)
+		{
+			Free(nm_songs[i].title);
+			Free(nm_songs[i].notes);
+		}
+	nm_songs_num = 0;
+	for (i = 0; i < NM_BUILTIN; i++)
+	{
+		nm_songs[i].title = nm_builtin[i * 4];
+		nm_songs[i].by	  = nm_builtin[i * 4 + 1];
+		nm_songs[i].tempo = Str2F64(nm_builtin[i * 4 + 2]);
+		nm_songs[i].notes = nm_builtin[i * 4 + 3];
+		nm_songs_num++;
+	}
+	if (!IsDir("~/Music"))
+		return;
+	tmpde = tmpde1 = FilesFind("~/Music/*.TXT");
+	while (tmpde && nm_songs_num < NM_SONGS_MAX)
+	{
+		StrPrint(path, "~/Music/%s", tmpde->name);
+		if (!(tmpde->attr & RS_ATTR_DIR) && (st = FileRead(path)))
+		{
+			nm_songs[nm_songs_num].title = StrNew(tmpde->name);
+			nm_songs[nm_songs_num].by	 = "My songs";
+			nm_songs[nm_songs_num].tempo = 2.5;
+			nm_songs[nm_songs_num].notes = st;
+			nm_songs_num++;
+		}
+		tmpde = tmpde->next;
+	}
+	DirTreeDel(tmpde1);
+}
+
+U0 NmPlay(I64 i)
+{//Start song i from the beginning.
+	if (!(0 <= i < nm_songs_num))
+		return;
+	nm_playing = FALSE;
+	Sleep(30);
+	nm_song = nm_sel = i;
+	nm_tempo = nm_songs[i].tempo;
+	nm_n = NmParse(nm_songs[i].notes);
+	nm_pos = 0;
+	nm_done_beats = 0;
+	nm_playing = TRUE;
+}
+
+U0 NmStop()
+{
+	nm_playing = FALSE;
+	nm_pos = 0;
+	nm_done_beats = 0;
+}
+
+U0 NmNext(I64 dir)
+{
+	I64 i = nm_song;
+
+	if (i < 0)
+		i = nm_sel;
+	else
+		i += dir;
+	if (i < 0)
+		i = nm_songs_num - 1;
+	if (i >= nm_songs_num)
+		i = 0;
+	NmPlay(i);
+}
+
+U0 NmToggle()
+{
+	if (nm_song < 0 || nm_song != nm_sel)
+		NmPlay(nm_sel);
+	else if (nm_pos >= nm_n)
+		NmPlay(nm_song);
+	else
+		nm_playing = !nm_playing;
+}
+
+//---------------- Drawing ----------------
+
+#define NM_BTNS		5
+U8 *nm_btn_names[NM_BTNS] = {"Prev", "Play", "Stop", "Next", "Repeat"};
+
+I64 NmBtnX(CTask *task, I64 i)
+{
+	I64 l = NM_LIST_W + 24, w = task->pix_width - l - 12;
+
+	return l + i * (w / NM_BTNS);
+}
+
+I64 NmBtnW(CTask *task)
+{
+	return (task->pix_width - NM_LIST_W - 36) / NM_BTNS - 6;
+}
+
+I64 NmBtnY(CTask *task)
+{
+	return task->pix_height - 64;
+}
+
+U0 NmIcon(CDC *dc, I64 i, I64 cx, I64 cy, I64 color)
+{//Player button icons.
+	I64 k;
+
+	dc->color = color;
+	switch (i)
+	{
+		case 0: //Prev
+			GrRect(dc, cx - 8, cy - 6, 2, 13);
+			for (k = -6; k <= 6; k++)
+				GrLine(dc, cx - 6, cy, cx + 6, cy + k);
+			break;
+
+		case 1: //Play or pause
+			if (nm_playing && nm_song >= 0)
+			{
+				GrRect(dc, cx - 6, cy - 7, 4, 15);
+				GrRect(dc, cx + 2, cy - 7, 4, 15);
+			}
+			else
+				for (k = -7; k <= 7; k++)
+					GrLine(dc, cx - 5, cy + k, cx + 7, cy);
+			break;
+
+		case 2: //Stop
+			GrRect(dc, cx - 6, cy - 6, 13, 13);
+			break;
+
+		case 3: //Next
+			for (k = -6; k <= 6; k++)
+				GrLine(dc, cx + 6, cy, cx - 6, cy + k);
+			GrRect(dc, cx + 7, cy - 6, 2, 13);
+			break;
+
+		case 4: //Repeat: a loop with an arrow
+			GrCircle(dc, cx, cy, 6);
+			GrCircle(dc, cx, cy, 5);
+			GrLine(dc, cx + 3, cy - 9, cx + 7, cy - 6);
+			GrLine(dc, cx + 3, cy - 3, cx + 7, cy - 6);
+			break;
+	}
+}
+
+U0 NyaMusicDraw(CTask *task, CDC *dc)
+{
+	I64 w = task->pix_width, h = task->pix_height, i, y, l, bw, bh, x, secs, total, rows, fill, fg, age;
+	CNyaSong *s;
+	U8 *name;
+
+	dc->color = LTGRAY;
+	GrRect(dc, 0, 0, w, h);
+
+	//Song list
+	NyaBox(dc, 8, 8, NM_LIST_W, h - 16, WHITE, BLUE);
+	dc->color = BLUE;
+	GrPrint(dc, 16, 16, "Songs (%d)", nm_songs_num);
+	rows = (h - 48) / NM_ROW_H;
+	nm_scroll = ClampI64(nm_scroll, MaxI64(nm_sel - rows + 1, 0), nm_sel);
+	for (i = nm_scroll; i < nm_songs_num && i < nm_scroll + rows; i++)
+	{
+		y = 32 + (i - nm_scroll) * NM_ROW_H;
+		if (i == nm_sel)
+		{
+			dc->color = LTBLUE;
+			GrRect(dc, 10, y, NM_LIST_W - 4, NM_ROW_H - 2);
+		}
+		dc->color = BLACK;
+		if (i == nm_song && nm_playing)
+		{
+			dc->color = BLUE;
+			GrPrint(dc, 14, y + 7, ">");
+		}
+		dc->color = BLACK;
+		GrPrint(dc, 28, y + 3, "%s", nm_songs[i].title);
+		dc->color = DKGRAY;
+		GrPrint(dc, 28, y + 12, "%s", nm_songs[i].by);
+	}
+
+	//Now playing
+	l = NM_LIST_W + 24;
+	if (nm_song >= 0)
+		s = &nm_songs[nm_song];
+	else
+		s = &nm_songs[nm_sel];
+	dc->color = BLUE;
+	NyaBigText(dc, l, 16, 2, s->title);
+	dc->color = DKGRAY;
+	GrPrint(dc, l, 40, "%s", s->by);
+	if (nm_song < 0)
+		GrPrint(dc, l, 52, "Press Space or Play.");
+	else if (nm_playing)
+		GrPrint(dc, l, 52, "Playing");
+	else
+		GrPrint(dc, l, 52, "Paused");
+
+	//Bars that jump with the notes
+	bw = (w - l - 12) / 16;
+	bh = h - 64 - 72 - 40;
+	age = counts.jiffies - nm_note_t;
+	for (i = 0; i < 16; i++)
+	{
+		if (nm_playing && nm_cur_ona)
+			x = bh * (1 + (nm_cur_ona * 7 + i * 13) % 10) / 10;
+		else
+			x = 4;
+		x = x * MaxI64(400 - age, 120) / 400;
+		nm_bars[i] = (nm_bars[i] * 3 + x) / 4;
+		x = MaxI64(nm_bars[i], 2);
+		dc->color = BLUE;
+		GrRect(dc, l + i * bw, 72 + bh - x, bw - 3, x);
+		dc->color = LTBLUE;
+		GrRect(dc, l + i * bw, 72 + bh - x, bw - 3, MinI64(3, x));
+	}
+
+	//Progress
+	y = NmBtnY(task) - 30;
+	NyaBox(dc, l, y, w - l - 12, 10, WHITE, BLUE);
+	if (nm_total_beats > 0 && nm_song >= 0)
+	{
+		dc->color = BLUE;
+		GrRect(dc, l + 1, y + 1, (w - l - 14) * nm_done_beats / nm_total_beats, 8);
+		secs = nm_done_beats / nm_tempo;
+		total = nm_total_beats / nm_tempo;
+		dc->color = BLACK;
+		GrPrint(dc, l, y + 14, "%d:%02d", secs / 60, secs % 60);
+		GrPrint(dc, w - 12 - 5 * FONT_WIDTH, y + 14, "%d:%02d", total / 60, total % 60);
+	}
+
+	//Buttons
+	for (i = 0; i < NM_BTNS; i++)
+	{
+		if (i == 1 || i == 4 && nm_repeat)
+		{
+			fill = BLUE;
+			fg = WHITE;
+		}
+		else
+		{
+			fill = WHITE;
+			fg = BLUE;
+		}
+		NyaBox(dc, NmBtnX(task, i), NmBtnY(task), NmBtnW(task), 40, fill, BLUE);
+		NmIcon(dc, i, NmBtnX(task, i) + NmBtnW(task) / 2, NmBtnY(task) + 14, fg);
+		dc->color = fg;
+		name = nm_btn_names[i];
+		if (i == 1 && nm_playing && nm_song >= 0)
+			name = "Pause";
+		GrPrint(dc, NmBtnX(task, i) + (NmBtnW(task) - StrLen(name) * FONT_WIDTH) / 2,
+				NmBtnY(task) + 28, "%s", name);
+	}
+	dc->color = DKGRAY;
+	if (IsMute)
+		GrPrint(dc, l, h - 16, "Sound is OFF (Settings > Sound).");
+	else
+		GrPrint(dc, l, h - 16, "Space: play/pause  Up/Down: pick  Enter: play");
+}
+
+//---------------- Window ----------------
+
+public U0 NyaMusic()
+{//Music player window. Esc closes it (the music stops).
+	I64 code, a1, a2, i, rows;
+
+	NmSongsLoad;
+	nm_song = -1;
+	nm_sel = 0;
+	nm_scroll = 0;
+	nm_playing = FALSE;
+	nm_pos = nm_n = 0;
+	nm_total_beats = nm_done_beats = 0;
+	MemSet(nm_bars, 0, sizeof(nm_bars));
+	nm_task = Spawn(&NmTask, NULL, "Music", , Fs);
+	NyaAppStart("Nya Music", 84, 46, &NyaMusicDraw);
+	while (TRUE)
+	{
+		if (nm_playing && nm_pos >= nm_n && nm_n)
+		{//End of the song
+			if (nm_repeat)
+				NmPlay(nm_song);
+			else if (nm_song + 1 < nm_songs_num)
+				NmPlay(nm_song + 1);
+			else
+				nm_playing = FALSE;
+		}
+		code = MessageScan(&a1, &a2, 1 << MESSAGE_KEY_DOWN | 1 << MESSAGE_MS_L_DOWN);
+		if (code == MESSAGE_KEY_DOWN)
+		{
+			if (a1 == CH_ESC || a1 == CH_SHIFT_ESC)
+				break;
+			else if (a1 == CH_SPACE)
+				NmToggle;
+			else if (a1 == '\n')
+				NmPlay(nm_sel);
+			else if (a1 == 'r' || a1 == 'R')
+				nm_repeat = !nm_repeat;
+			else if (a2.u8[0] == SC_CURSOR_UP)
+				nm_sel = MaxI64(nm_sel - 1, 0);
+			else if (a2.u8[0] == SC_CURSOR_DOWN)
+				nm_sel = MinI64(nm_sel + 1, nm_songs_num - 1);
+			else if (a2.u8[0] == SC_CURSOR_LEFT)
+				NmNext(-1);
+			else if (a2.u8[0] == SC_CURSOR_RIGHT)
+				NmNext(1);
+		}
+		else if (code == MESSAGE_MS_L_DOWN)
+		{
+			rows = (Fs->pix_height - 48) / NM_ROW_H;
+			if (NyaIn(a1, a2, 8, 32, NM_LIST_W, rows * NM_ROW_H))
+			{
+				i = nm_scroll + (a2 - 32) / NM_ROW_H;
+				if (i < nm_songs_num)
+				{
+					if (i == nm_sel)
+						NmPlay(i);
+					else
+						nm_sel = i;
+				}
+			}
+			for (i = 0; i < NM_BTNS; i++)
+				if (NyaIn(a1, a2, NmBtnX(Fs, i), NmBtnY(Fs), NmBtnW(Fs), 40))
+					switch (i)
+					{
+						case 0: NmNext(-1);				break;
+						case 1: NmToggle;				break;
+						case 2: NmStop;					break;
+						case 3: NmNext(1);				break;
+						case 4: nm_repeat = !nm_repeat;	break;
+					}
+		}
+		else
+			Sleep(20);
+	}
+	nm_playing = FALSE;
+	Kill(nm_task);
+	nm_task = NULL;
+	Sound;
+	NyaAppEnd;
+}

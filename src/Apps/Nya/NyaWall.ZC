@@ -6,7 +6,7 @@
 #define NYA_BAR_H		32
 #define NYA_TOP_ROW		5	//First text row of a window (its border is just under the bar)
 #define NYA_WALLS_NUM	6
-#define NYA_BAR_ITEMS	8
+#define NYA_BAR_ITEMS	7
 
 #define NYA_BAR_LOCK	(-2)
 #define NYA_BAR_CLOCK	(-3)
@@ -21,7 +21,7 @@ U8 *nya_wall_names[NYA_WALLS_NUM] = {
 	"Sword (cyan)", "Great Wave", "Neko", "Elephant (cyan)", "Sword (rose)", "Elephant (rose)"
 };
 U8 *nya_bar_items[NYA_BAR_ITEMS] = {
-	"Terminal", "Web", "Notes", "Calc", "Calendar", "Packages", "Wallpaper", "Help"
+	"Terminal", "Web", "Notes", "Paint", "Music", "Settings", "Help"
 };
 U8 *nya_dow[7]  = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
 U8 *nya_mon[13] = {"", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
