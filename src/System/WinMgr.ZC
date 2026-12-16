@@ -482,20 +482,33 @@ CDoc *WinCursorPosSet(CTask *task, I64 mouse_x, I64 mouse_y, Bool set_cursor = T
 }
 
 public U0 (*fp_super_key)() = NULL; //Nya OS: set to the app launcher
-I64 win_super_count = -1;
+I64 win_super_seen = -1;
+Bool win_super_armed = FALSE;
 
 U0 WinSuperKey()
 {//Super (Windows key) pressed and released alone calls fp_super_key.
-	if (Bt(kbd.down_bitmap, SC_GUI))
+//kbd.count goes up once for each key down and once for each key up,
+//so a quick tap can be both down and up between two frames.
+	I64 d;
+
+	if (win_super_seen < 0)
+		win_super_seen = kbd.count;
+	d = kbd.count - win_super_seen;
+	if (!d)
+		return;
+	win_super_seen = kbd.count;
+	if (kbd.last_down_scan_code.u8[0] != SC_GUI)
 	{
-		if (win_super_count < 0)
-			win_super_count = kbd.count;
+		win_super_armed = FALSE;
+		return;
 	}
-	else if (win_super_count >= 0)
+	if (Bt(kbd.down_bitmap, SC_GUI))
+		win_super_armed = d == 1;
+	else
 	{
-		if (kbd.count == win_super_count + 1 && fp_super_key)
+		if (fp_super_key && ((win_super_armed && d == 1) || (!win_super_armed && d == 2)))
 			(*fp_super_key)();
-		win_super_count = -1;
+		win_super_armed = FALSE;
 	}
 }
 
