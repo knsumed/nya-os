@@ -39,6 +39,7 @@ Needs a 64-bit CPU and at least 512 MB of RAM. The whole ISO is a few MB.
 ## Virtual machines
 
 GNOME Boxes: `vm/make-boxes-vm.sh Nya-OS.iso`, then start "Nya OS" in Boxes.
+Add `fresh` to start again on an empty disk. On NixOS it gets virsh and qemu-img with nix-shell.
 QEMU, VirtualBox and VMware: see [vm/README.md](vm/README.md).
 
 ## Nya Web

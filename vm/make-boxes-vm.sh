@@ -1,6 +1,7 @@
 #!/bin/sh
 # Make a "Nya OS" virtual machine that shows up in GNOME Boxes.
-#   ./make-boxes-vm.sh Nya-OS.iso
+#   ./make-boxes-vm.sh Nya-OS.iso          (keeps the VM disk)
+#   ./make-boxes-vm.sh Nya-OS.iso fresh    (empty disk: install again)
 # Works with Boxes from your distribution and with the Flatpak version.
 # Nya OS needs its disk and CD on SATA (AHCI), so we define the VM ourselves
 # instead of letting Boxes pick virtio, which Nya OS cannot use.
@@ -16,12 +17,19 @@ if command -v flatpak > /dev/null && flatpak info org.gnome.Boxes > /dev/null 2>
 	QIMG="$RUN=qemu-img org.gnome.Boxes"
 	IMAGES="$HOME/.var/app/org.gnome.Boxes/data/gnome-boxes/images"
 else
+	if ! { command -v virsh && command -v qemu-img; } > /dev/null && command -v nix-shell > /dev/null && [ -z "$NYA_IN_NIX" ]; then
+		# NixOS: get virsh and qemu-img for this run only
+		echo "Getting virsh and qemu-img with nix-shell..."
+		SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+		exec env NYA_IN_NIX=1 nix-shell -p libvirt qemu-utils --run "sh '$SELF' '$ISO' '${2:-}'"
+	fi
 	VIRSH="virsh"
 	QIMG="qemu-img"
 	IMAGES="$HOME/.local/share/gnome-boxes/images"
 fi
 mkdir -p "$IMAGES"
 DISK="$IMAGES/nya-os.qcow2"
+[ "$2" = "fresh" ] && rm -f "$DISK"
 [ -f "$DISK" ] || $QIMG create -f qcow2 "$DISK" 4G   # an existing disk is kept
 
 XML="$(mktemp)"
