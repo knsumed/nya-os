@@ -71,6 +71,11 @@ type_text "tmp window"
 sleep 6
 shot 04b-packages
 mon "sendkey esc"; sleep 2
+type_text "clear"
+sleep 2
+type_text "fastfetch"
+sleep 8
+shot 04c-fastfetch
 type_text "cal"
 sleep 4
 shot 05-calendar
