@@ -1,6 +1,6 @@
 Bool TCPHandleValidSEQ(CTCPSocket *tcp_socket, CTCPHeader *header, U32 segment_seq_num, I64 length, U8 *data)
 {// returns the value of must_ack, used later in TCPHandleSocket. Copies data to receive buffer.
-	Bool must_ack = FALSE;
+	Bool must_ack = FALSE, in_order;
 	I64  write_position;
 	I64  next_position;
 	I64  i;
@@ -27,6 +27,7 @@ Bool TCPHandleValidSEQ(CTCPSocket *tcp_socket, CTCPHeader *header, U32 segment_s
 				data++;
 				length--;
 			}
+			in_order = (segment_seq_num == tcp_socket->next_recv_seq_num);
 
 			for (i = 0; i < length; i++)
 			{
@@ -43,13 +44,13 @@ Bool TCPHandleValidSEQ(CTCPSocket *tcp_socket, CTCPHeader *header, U32 segment_s
 			tcp_socket->write_position = write_position;
 			tcp_socket->next_recv_seq_num += i;
 
-			if (i > 0)
-				must_ack = TRUE;
+			if (i > 0 || !in_order)
+				must_ack = TRUE; //Out of order: say again what we expect.
 
 			if (i < length)
 				must_ack = TRUE; //Buffer full: ask for the rest again.
-			else if (Bt(&header->flags, TCPf_FIN))
-			{//Only when all the data of this segment fit, or the FIN would eat a data byte.
+			else if (in_order && Bt(&header->flags, TCPf_FIN))
+			{//Only in order and when all the data fit: else the FIN would eat a data byte.
 				must_ack = TRUE;
 				tcp_socket->next_recv_seq_num++;
 
