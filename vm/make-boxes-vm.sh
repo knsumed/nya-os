@@ -61,6 +61,10 @@ cat > "$XML" <<XEOF
   </devices>
 </domain>
 XEOF
+# Remove the old "nya-os" machine first (its disk is kept), else define fails
+$VIRSH --connect qemu:///session destroy nya-os > /dev/null 2>&1 || true
+$VIRSH --connect qemu:///session undefine nya-os --snapshots-metadata --nvram > /dev/null 2>&1 ||
+	$VIRSH --connect qemu:///session undefine nya-os > /dev/null 2>&1 || true
 $VIRSH --connect qemu:///session define "$XML"
 rm -f "$XML"
 echo
